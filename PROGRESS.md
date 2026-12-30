@@ -429,3 +429,9 @@
   - Full `flutter test` without runtime env -> 93 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 103 passed.
   - Windows release build already succeeded on the same library code (`Built build\windows\x64\runner\Release\psc.exe`).
 - Fixes and reasons: No product code changes were needed; cleaned the duplicated review record and added the extra Reopen edge regressions. No new correction details were present beyond the two previously addressed findings.
+
+### 2026-12-30 follow-up. P02 lead engineer sign-off
+
+- P02 passed review on `d6ee6fa`. The dirty Reopen and interrupted-save regressions passed. A separate Windows check forced a real replacement failure and verified that the previous contents survived and that a retry succeeded.
+- Formatting, Flutter analysis, all 29 focused tests, all 103 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
+- [P03](docs/implementation/02-planner.md#p03-add-pob2-share-code-import) is ready for the owner's approval. See the [P02 sign-off](docs/implementation/P02-source-switching.md#lead-engineer-sign-off).

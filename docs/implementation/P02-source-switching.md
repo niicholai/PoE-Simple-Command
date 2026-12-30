@@ -56,3 +56,11 @@ P02 commit `8b17b01` needs two corrections before P03. Formatting, Flutter analy
 - `PlannerSaveRepository` also recovers readable `.json.bak-*` backups when the main save is missing or corrupt, so any interrupted legacy backup state remains listable/openable by stable ID.
 - Added regressions: repository replacement-boundary failure preserving the previous contents, repository backup recovery with missing/corrupt main, workflow dirty reopen of current save (Cancel and Save update), dirty reopen Discard, dirty reopen Save creating a reopenable edited plan, failed dirty reopen preservation, widget dirty Reopen prompt with Cancel/Save, widget current-save Reopen/Save update, and widget failed dirty Reopen preservation.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> 0 changed; `flutter analyze` -> `No issues found!`; focused P02/repository tests -> 29 passed; full `flutter test` without runtime env -> 93 passed, 10 skipped; full `flutter test` with pinned runtime env vars -> 103 passed; `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+
+### Lead engineer sign-off
+
+P02 passed review on `d6ee6fa`. Dirty Reopen now offers Save, Discard, and Cancel, including when reopening the current save. Cancel and failed reopens preserve the active edits and history. Save leaves the edited plan reopenable.
+
+The default Windows writer preserved the previous file when an open read handle blocked replacement. Retrying after closing the handle committed the replacement. Repository tests also recovered the legacy backup under the original save ID with the main file missing or corrupt.
+
+Formatting, Flutter analysis, all 29 focused tests, all 103 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. [P03, Add PoB2 share-code import](02-planner.md#p03-add-pob2-share-code-import), is ready for the owner's approval.
