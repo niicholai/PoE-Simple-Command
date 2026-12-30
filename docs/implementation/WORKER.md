@@ -9,7 +9,7 @@ Use this file with the currently approved packet and the relevant sections of [P
 1. Read the named packet, its prerequisites, applicable repository instructions, and the existing implementation and tests for the affected behavior.
 2. Read the repository-root `PROGRESS.md` if it exists. Confirm the required tools, inputs, previous handoffs, and the owner's explicit approval to start this packet. The initial assignment authorizes the first packet.
 3. Reuse existing code and preserve working changes already present in the workspace. If a fixture, tool, or product decision truly blocks the packet, report the evidence and the smallest missing input. Continue any independent checks within that packet.
-4. For Windows UI work, use the [owner-approved visual reference](../design/windows-ui.md) for palette, contrast, navigation, and signed metric changes. Apply it within the current packet. The app-wide theme and core-state review belong to P12.
+4. For Windows UI work, use the [owner-approved frosted-glass reference](../design/windows-ui.md) for shared glass surfaces, contrast, navigation, and signed metric changes. Apply it within the current packet. The app-wide core-state review belongs to P12.
 
 ## Progress record
 

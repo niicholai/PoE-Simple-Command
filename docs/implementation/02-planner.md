@@ -132,7 +132,7 @@ Use [the worker instructions](WORKER.md). Start after W10. This phase covers PSC
 
 **Start** The existing character, comparison, and passive-tree screens.
 
-**Do** Implement the [approved teal-and-copper visual direction](../design/windows-ui.md) with shared Flutter theme tokens. Use clear surface contrast, visible keyboard focus, and non-color cues for selection and warnings. Use signed red negative deltas and signed green positive deltas, with zero in neutral text. Review normal, empty, loading, and error states across the current screens. Keep controls reachable by keyboard on Windows.
+**Do** Carry the [approved frosted teal-and-copper theme](../design/windows-ui.md) across the core screens using the shared Flutter surfaces and tokens. Use clear surface contrast, visible keyboard focus, and non-color cues for selection and warnings. Use signed red negative deltas and signed green positive deltas, with zero in neutral text. Review normal, empty, loading, and error states across the current screens. Keep controls reachable by keyboard on Windows.
 
 **Verify** Capture the key states for review and test keyboard access to the core actions. Use a fixture to demonstrate a complete manual import, compare, apply, undo, and save/reopen with AI disabled.
 

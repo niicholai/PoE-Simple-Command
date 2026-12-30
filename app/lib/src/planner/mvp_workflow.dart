@@ -923,6 +923,14 @@ final class MvpWorkflow {
     _notify();
   }
 
+  void discardPreview() {
+    if (_state.isBusy || _state.preview == null) {
+      return;
+    }
+    _state = _state.copyWith(preview: null);
+    _notify();
+  }
+
   void applyPreviewedEdit() {
     if (_state.isBusy) {
       return;

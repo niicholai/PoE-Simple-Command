@@ -4,6 +4,7 @@ import '../calculator/calculator_contract.dart';
 import '../../planner.dart';
 import '../../platform.dart';
 import '../../save.dart';
+import 'psc_glass.dart';
 import 'psc_theme.dart';
 
 class PscMvpScreen extends StatefulWidget {
@@ -18,7 +19,14 @@ class PscMvpScreen extends StatefulWidget {
 class _PscMvpScreenState extends State<PscMvpScreen> {
   final TextEditingController _saveNameController = TextEditingController();
   final TextEditingController _shareCodeController = TextEditingController();
+  final GlobalKey _headerAnchor = GlobalKey();
+  final GlobalKey _workspaceAnchor = GlobalKey();
+  final GlobalKey _sourceAnchor = GlobalKey();
+  final GlobalKey _savedPlansAnchor = GlobalKey();
+  final GlobalKey _messageAnchor = GlobalKey();
   Object? _lastPlanToken;
+  late MvpWorkflowState _lastWorkflowState;
+  bool _compareFocused = true;
   late MvpWorkflow _workflow;
   late bool _ownsWorkflow;
 
@@ -45,13 +53,21 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
       _ownsWorkflow = true;
     }
     _lastPlanToken = _workflow.state.plan?.instanceToken;
+    _lastWorkflowState = _workflow.state;
     _workflow.addListener(_onWorkflowChanged);
   }
 
   void _onWorkflowChanged() {
     final state = _workflow.state;
+    final needsAttention =
+        (state.error != null &&
+            !identical(_lastWorkflowState.error, state.error)) ||
+        (state.hasPendingPlanChange &&
+            !_lastWorkflowState.hasPendingPlanChange);
+    _lastWorkflowState = state;
     final planToken = state.plan?.instanceToken;
-    if (!identical(planToken, _lastPlanToken)) {
+    final changedPlan = !identical(planToken, _lastPlanToken);
+    if (changedPlan) {
       _lastPlanToken = planToken;
       _saveNameController.text = state.currentSave?.name ?? '';
     } else if (state.hasPendingPlanChange &&
@@ -61,6 +77,13 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
     }
     if (mounted) {
       setState(() {});
+      if (needsAttention || changedPlan) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && MediaQuery.sizeOf(context).width >= 1060) {
+            _scrollTo(needsAttention ? _messageAnchor : _headerAnchor);
+          }
+        });
+      }
     }
   }
 
@@ -80,64 +103,139 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
     final state = _workflow.state;
     return Scaffold(
       appBar: AppBar(title: const Text(pscAppTitle)),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 1100),
-            child: Column(
+      body: PscAtmosphere(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final wide = constraints.maxWidth >= 1060;
+            return Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                _Header(state: state, workflow: _workflow),
-                if (state.isBusy) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _BusyBanner(phase: state.phase),
-                ],
-                if (state.error != null) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _ErrorBanner(error: state.error!),
-                ],
-                if (state.hasPendingPlanChange) ...<Widget>[
-                  const SizedBox(height: 16),
-                  _PendingSwitchPrompt(
-                    state: state,
-                    workflow: _workflow,
-                    saveNameController: _saveNameController,
+                if (wide)
+                  _WorkspaceRail(
+                    selectedIndex: state.plan != null && _compareFocused
+                        ? 1
+                        : 0,
+                    onSelected: state.plan == null
+                        ? null
+                        : (index) {
+                            setState(() => _compareFocused = index == 1);
+                            _scrollTo(_workspaceAnchor);
+                          },
                   ),
-                ],
-                const SizedBox(height: 16),
-                _SourceSwitcher(state: state, workflow: _workflow),
-                const SizedBox(height: 16),
-                _ShareCodePanel(
-                  workflow: _workflow,
-                  controller: _shareCodeController,
-                ),
-                const SizedBox(height: 16),
-                if (_workflow.supportsSaving) ...<Widget>[
-                  _SavePanel(
-                    state: state,
-                    workflow: _workflow,
-                    saveNameController: _saveNameController,
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (state.plan == null)
-                  const _EmptyState()
-                else ...<Widget>[
-                  _SourcePanel(state: state),
-                  const SizedBox(height: 16),
-                  _CharacterInspectionPanel(state: state, workflow: _workflow),
-                  const SizedBox(height: 16),
-                  _EditHistoryPanel(state: state, workflow: _workflow),
-                  const SizedBox(height: 16),
-                  _ReplacementPanel(state: state, workflow: _workflow),
-                  if (state.preview != null) ...<Widget>[
-                    const SizedBox(height: 16),
-                    _PreviewPanel(state: state, workflow: _workflow),
-                  ],
-                ],
+                Expanded(child: _buildWorkspace(state, wide: wide)),
               ],
-            ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _scrollTo(GlobalKey anchor) {
+    final target = anchor.currentContext;
+    if (target != null) {
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 180),
+      );
+    }
+  }
+
+  Widget _buildWorkspace(MvpWorkflowState state, {required bool wide}) {
+    final source = <Widget>[
+      KeyedSubtree(
+        key: _sourceAnchor,
+        child: _SourceSwitcher(state: state, workflow: _workflow),
+      ),
+      _ShareCodePanel(workflow: _workflow, controller: _shareCodeController),
+      if (_workflow.supportsSaving)
+        KeyedSubtree(
+          key: _savedPlansAnchor,
+          child: _SavePanel(
+            state: state,
+            workflow: _workflow,
+            saveNameController: _saveNameController,
+          ),
+        ),
+    ];
+    final hasPlan = state.plan != null;
+    final character = hasPlan
+        ? _CharacterInspectionPanel(
+            state: state,
+            workflow: _workflow,
+            compact: wide && _compareFocused,
+          )
+        : null;
+    final comparison = <Widget>[
+      _ReplacementPanel(state: state, workflow: _workflow),
+      _EditHistoryPanel(state: state, workflow: _workflow),
+    ];
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(wide ? 20 : 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1480),
+          child: Column(
+            spacing: 16,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              PscFacetedHeader(
+                key: _headerAnchor,
+                child: _Header(
+                  state: state,
+                  workflow: _workflow,
+                  onSources: wide && hasPlan
+                      ? () => _scrollTo(_sourceAnchor)
+                      : null,
+                  onSavedPlans: wide && hasPlan && _workflow.supportsSaving
+                      ? () => _scrollTo(_savedPlansAnchor)
+                      : null,
+                ),
+              ),
+              if (state.isBusy) _BusyBanner(phase: state.phase),
+              if (state.error != null || state.hasPendingPlanChange)
+                Column(
+                  key: _messageAnchor,
+                  spacing: 12,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (state.error != null) _ErrorBanner(error: state.error!),
+                    if (state.hasPendingPlanChange)
+                      _PendingSwitchPrompt(
+                        state: state,
+                        workflow: _workflow,
+                        saveNameController: _saveNameController,
+                      ),
+                  ],
+                ),
+              if (!wide || !hasPlan) ...source,
+              if (character == null)
+                const _EmptyState()
+              else if (wide) ...<Widget>[
+                Row(
+                  key: _workspaceAnchor,
+                  spacing: 16,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(flex: _compareFocused ? 2 : 3, child: character),
+                    Expanded(
+                      flex: _compareFocused ? 3 : 2,
+                      child: Column(
+                        spacing: 16,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: comparison,
+                      ),
+                    ),
+                  ],
+                ),
+                _SourcePanel(state: state),
+                ...source,
+              ] else ...<Widget>[
+                _SourcePanel(state: state),
+                character,
+                ...comparison,
+              ],
+            ],
           ),
         ),
       ),
@@ -145,15 +243,61 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
   }
 }
 
+class _WorkspaceRail extends StatelessWidget {
+  const _WorkspaceRail({required this.selectedIndex, required this.onSelected});
+
+  final int selectedIndex;
+  final ValueChanged<int>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return NavigationRail(
+      extended: true,
+      minExtendedWidth: 152,
+      backgroundColor: const Color(0xE6081717),
+      indicatorColor: pscPrimary,
+      selectedIndex: selectedIndex,
+      onDestinationSelected: onSelected,
+      destinations: const <NavigationRailDestination>[
+        NavigationRailDestination(
+          icon: Icon(Icons.person_outline),
+          label: Text('Character'),
+        ),
+        NavigationRailDestination(
+          icon: Icon(Icons.compare_arrows),
+          label: Text('Compare'),
+        ),
+      ],
+    );
+  }
+}
+
 class _Header extends StatelessWidget {
-  const _Header({required this.state, required this.workflow});
+  const _Header({
+    required this.state,
+    required this.workflow,
+    required this.onSources,
+    required this.onSavedPlans,
+  });
 
   final MvpWorkflowState state;
   final MvpWorkflow workflow;
+  final VoidCallback? onSources;
+  final VoidCallback? onSavedPlans;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final plan = state.plan;
+    final snapshot = plan?.working.snapshot;
+    final group = plan?.working.snapshot.findSkillGroup(
+      plan.selectedSkillGroupId,
+    );
+    final ascendancy = snapshot?.character?.ascendancyName;
+    final buildName = <String>[
+      if (group != null) group.activeSkill.displayName,
+      ?ascendancy,
+    ].join(' ');
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -166,22 +310,31 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                'MVP build comparison',
+                state.currentSave?.name ??
+                    (buildName.isEmpty ? 'Build planner' : buildName),
                 style: theme.textTheme.headlineSmall?.copyWith(
-                  color: pscPrimary,
+                  color: pscAction,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 4),
               Text(
-                'Open a PoB2 XML file or paste a share code, inspect its source '
-                'and selected skill, and preview one support replacement.',
+                snapshot == null
+                    ? 'Open a PoB2 file or paste a share code to start.'
+                    : _characterSummary(snapshot.character),
                 style: theme.textTheme.bodyMedium?.copyWith(color: pscInk),
               ),
+              if (plan != null)
+                Text(
+                  '${plan.scenario.enemyPreset} · Area ${plan.scenario.areaLevel}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: pscSecondary,
+                  ),
+                ),
             ],
           ),
         ),
-        FilledButton.icon(
+        OutlinedButton.icon(
           key: const Key('open-pob2-file-button'),
           onPressed: state.isBusy
               ? null
@@ -201,6 +354,16 @@ class _Header extends StatelessWidget {
                 : 'Open PoB2 file',
           ),
         ),
+        if (onSources != null)
+          OutlinedButton(
+            onPressed: onSources,
+            child: const Text('Change source'),
+          ),
+        if (onSavedPlans != null)
+          OutlinedButton(
+            onPressed: onSavedPlans,
+            child: const Text('Saved plans'),
+          ),
       ],
     );
   }
@@ -641,7 +804,7 @@ class _SavePanel extends StatelessWidget {
                           summary.name,
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: pscPrimary,
+                            color: pscCopper,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -695,7 +858,7 @@ class _EmptyState extends StatelessWidget {
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
-              color: pscPrimary,
+              color: pscAction,
             ),
           ),
           SizedBox(height: 8),
@@ -779,10 +942,12 @@ class _CharacterInspectionPanel extends StatefulWidget {
   const _CharacterInspectionPanel({
     required this.state,
     required this.workflow,
+    required this.compact,
   });
 
   final MvpWorkflowState state;
   final MvpWorkflow workflow;
+  final bool compact;
 
   @override
   State<_CharacterInspectionPanel> createState() =>
@@ -799,9 +964,10 @@ class _CharacterInspectionPanelState extends State<_CharacterInspectionPanel> {
         ? plan.working.snapshot
         : plan.reference.revision.snapshot;
     final coverage = plan.reference.sourceCoverage;
-    return _Panel(
+    return Column(
       key: const Key('character-inspection-panel'),
-      title: 'Character gear and skill groups',
+      spacing: 12,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Wrap(
           spacing: 12,
@@ -830,23 +996,32 @@ class _CharacterInspectionPanelState extends State<_CharacterInspectionPanel> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          _showWorking ? 'View: Working plan' : 'View: Imported reference',
-          key: const Key('snapshot-view-label'),
-          style: const TextStyle(fontWeight: FontWeight.w600, color: pscInk),
+        if (!widget.compact)
+          Text(
+            _showWorking ? 'View: Working plan' : 'View: Imported reference',
+            key: const Key('snapshot-view-label'),
+            style: const TextStyle(fontWeight: FontWeight.w600, color: pscInk),
+          ),
+        _Panel(
+          title: 'Skills',
+          children: <Widget>[
+            _SkillGroupInspectionSection(
+              snapshot: snapshot,
+              coverage: coverage.statusOf(SourceSection.skills),
+              selectedGroupId: plan.selectedSkillGroupId,
+              onSelectGroup: widget.workflow.selectSkillGroup,
+              compact: widget.compact,
+            ),
+          ],
         ),
-        const SizedBox(height: 12),
-        _GearInspectionSection(
-          snapshot: snapshot,
-          coverage: coverage.statusOf(SourceSection.gear),
-        ),
-        const Divider(color: pscMuted),
-        _SkillGroupInspectionSection(
-          snapshot: snapshot,
-          coverage: coverage.statusOf(SourceSection.skills),
-          selectedGroupId: plan.selectedSkillGroupId,
-          onSelectGroup: widget.workflow.selectSkillGroup,
+        _Panel(
+          title: 'Equipped gear',
+          children: <Widget>[
+            _GearInspectionSection(
+              snapshot: snapshot,
+              coverage: coverage.statusOf(SourceSection.gear),
+            ),
+          ],
         ),
       ],
     );
@@ -887,12 +1062,6 @@ class _GearInspectionSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          'Equipped slots',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
         Text(
           'Gear data: ${_coverageLabel(coverage)}',
           style: const TextStyle(fontSize: 12, color: pscSecondary),
@@ -996,12 +1165,14 @@ class _SkillGroupInspectionSection extends StatelessWidget {
     required this.coverage,
     required this.selectedGroupId,
     required this.onSelectGroup,
+    required this.compact,
   });
 
   final CharacterSnapshot snapshot;
   final CoverageStatus coverage;
   final SkillGroupId selectedGroupId;
   final ValueChanged<String> onSelectGroup;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1019,12 +1190,19 @@ class _SkillGroupInspectionSection extends StatelessWidget {
         style: TextStyle(color: pscSecondary),
       );
     } else {
+      final activeGroup = snapshot.findSkillGroup(selectedGroupId);
       body = Column(
         children: <Widget>[
-          for (final group in snapshot.skillGroups)
+          for (final group in <SkillGroupSnapshot>[
+            ?activeGroup,
+            ...snapshot.skillGroups.where(
+              (group) => group.id != selectedGroupId,
+            ),
+          ])
             _SkillGroupCard(
               group: group,
               selected: group.id == selectedGroupId,
+              compact: compact,
               onSelect: () {
                 onSelectGroup(group.id.value);
               },
@@ -1035,12 +1213,6 @@ class _SkillGroupInspectionSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(
-          'Active skill groups',
-          style: Theme.of(context).textTheme.titleMedium
-              ?.copyWith(fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 4),
         Text(
           'Skills data: ${_coverageLabel(coverage)}',
           style: const TextStyle(fontSize: 12, color: pscSecondary),
@@ -1057,26 +1229,31 @@ class _SkillGroupCard extends StatelessWidget {
     required this.group,
     required this.selected,
     required this.onSelect,
+    required this.compact,
   });
 
   final SkillGroupSnapshot group;
   final bool selected;
   final VoidCallback onSelect;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final active = group.activeSkill;
+    final supportNames = compact
+        ? group.supports.map((gem) => gem.displayName)
+        : group.supports.map(_gemSummary);
     final supports = group.supports.isEmpty
         ? 'Supports: none'
-        : 'Supports: ${group.supports.map(_gemSummary).join(', ')}';
+        : 'Supports: ${supportNames.join(', ')}';
     return Container(
       key: ValueKey<String>('skill-group-row-${group.index}'),
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      margin: EdgeInsets.only(bottom: compact ? 6 : 8),
+      padding: EdgeInsets.all(compact ? 8 : 12),
       decoration: BoxDecoration(
-        color: pscBackground.withValues(alpha: selected ? 0.55 : 0.35),
+        color: selected ? pscPrimary : pscInset.withValues(alpha: 0.48),
         border: Border.all(
-          color: selected ? pscPrimary : pscMuted,
+          color: selected ? pscSecondary : pscMuted,
           width: selected ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(8),
@@ -1085,43 +1262,69 @@ class _SkillGroupCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: compact
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: <Widget>[
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     Text(
-                      'Skill group ${group.index}: ${active.displayName}',
+                      compact
+                          ? active.displayName
+                          : 'Skill group ${group.index}: ${active.displayName}',
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
-                        color: pscPrimary,
+                        color: pscInk,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Label: ${group.displayLabel}  •  ${_gemSummary(active)}'
-                      '${group.enabled ? '' : '  •  Disabled'}',
-                      style: const TextStyle(fontSize: 12, color: pscSecondary),
-                    ),
+                    if (!compact || !group.enabled)
+                      Text(
+                        compact
+                            ? 'Disabled'
+                            : 'Label: ${group.displayLabel}  •  ${_gemSummary(active)}'
+                                  '${group.enabled ? '' : '  •  Disabled'}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: pscSecondary,
+                        ),
+                      ),
+                    if (selected && !compact)
+                      const Text(
+                        'Selected for comparisons',
+                        style: TextStyle(fontSize: 12, color: pscInk),
+                      ),
                   ],
                 ),
               ),
               const SizedBox(width: 12),
-              OutlinedButton(
-                key: ValueKey<String>('select-skill-group-${group.index}'),
-                onPressed: selected ? null : onSelect,
-                child: Text(
-                  selected ? 'Selected for comparisons' : 'Use for comparisons',
+              if (selected)
+                const Icon(
+                  Icons.check,
+                  size: 18,
+                  color: pscInk,
+                  semanticLabel: 'Selected for comparisons',
+                )
+              else
+                IconButton(
+                  key: ValueKey<String>('select-skill-group-${group.index}'),
+                  tooltip: 'Use for comparisons',
+                  onPressed: onSelect,
+                  icon: const Icon(Icons.chevron_right),
+                  visualDensity: compact
+                      ? VisualDensity.compact
+                      : VisualDensity.standard,
                 ),
-              ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            supports,
-            key: ValueKey<String>('skill-group-supports-${group.index}'),
-          ),
+          if (!compact || selected) ...<Widget>[
+            const SizedBox(height: 6),
+            Text(
+              supports,
+              key: ValueKey<String>('skill-group-supports-${group.index}'),
+            ),
+          ],
         ],
       ),
     );
@@ -1158,11 +1361,6 @@ class _EditHistoryPanel extends StatelessWidget {
       key: const Key('edit-history-panel'),
       title: 'Working changes',
       children: <Widget>[
-        const Text(
-          'Each applied edit creates one working revision and one chronological '
-          'undo step. The imported reference is preserved.',
-        ),
-        const SizedBox(height: 12),
         Wrap(
           spacing: 16,
           runSpacing: 8,
@@ -1219,12 +1417,8 @@ class _ReplacementPanel extends StatelessWidget {
     final canPreview = !state.isBusy && target != null && replacement != null;
     return _Panel(
       key: const Key('replacement-panel'),
-      title: 'Support replacement preview',
+      title: 'Support replacement',
       children: <Widget>[
-        const Text(
-          'Replace one support in the selected skill group with another '
-          'imported support gem, then preview baseline and candidate results.',
-        ),
         if (state.targetChoices.isEmpty || state.replacementChoices.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -1237,80 +1431,98 @@ class _ReplacementPanel extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 16,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          children: <Widget>[
-            SizedBox(
-              width: 300,
-              child: _LabeledDropdown(
-                dropdownKey: const Key('target-support-dropdown'),
-                label: 'Replace support',
-                value: state.selectedTargetSupportId,
-                options: state.targetChoices
-                    .map(
-                      (choice) => DropdownMenuItem<String>(
-                        value: choice.supportId.value,
-                        child: Text(choice.displayName),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: state.isBusy
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          workflow.selectTargetSupport(value);
-                        }
-                      },
-              ),
-            ),
-            SizedBox(
-              width: 300,
-              child: _LabeledDropdown(
-                dropdownKey: const Key('replacement-support-dropdown'),
-                label: 'With support',
-                value: state.selectedReplacementGemId,
-                options: state.replacementChoices
-                    .map(
-                      (choice) => DropdownMenuItem<String>(
-                        value: choice.gemId,
-                        child: Text(choice.displayName),
-                      ),
-                    )
-                    .toList(growable: false),
-                onChanged: state.isBusy
-                    ? null
-                    : (value) {
-                        if (value != null) {
-                          workflow.selectReplacementSupport(value);
-                        }
-                      },
-              ),
-            ),
-            FilledButton.icon(
-              key: const Key('preview-replacement-button'),
-              onPressed: canPreview
-                  ? () {
-                      workflow.previewSelectedReplacement();
-                    }
-                  : null,
-              icon: state.phase == MvpWorkflowPhase.previewing
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.compare_arrows),
-              label: Text(
-                state.phase == MvpWorkflowPhase.previewing
-                    ? 'Calculating...'
-                    : 'Preview replacement',
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final fieldWidth = width >= 410 ? (width - 48) / 2 : width;
+            return Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                SizedBox(
+                  width: fieldWidth,
+                  child: _LabeledDropdown(
+                    dropdownKey: const Key('target-support-dropdown'),
+                    label: 'Replace support',
+                    value: state.selectedTargetSupportId,
+                    options: state.targetChoices
+                        .map(
+                          (choice) => DropdownMenuItem<String>(
+                            value: choice.supportId.value,
+                            child: Text(
+                              choice.displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: state.isBusy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              workflow.selectTargetSupport(value);
+                            }
+                          },
+                  ),
+                ),
+                if (width >= 410)
+                  const Icon(Icons.arrow_forward, size: 16, color: pscCopper),
+                SizedBox(
+                  width: fieldWidth,
+                  child: _LabeledDropdown(
+                    dropdownKey: const Key('replacement-support-dropdown'),
+                    label: 'With support',
+                    value: state.selectedReplacementGemId,
+                    options: state.replacementChoices
+                        .map(
+                          (choice) => DropdownMenuItem<String>(
+                            value: choice.gemId,
+                            child: Text(
+                              choice.displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: state.isBusy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              workflow.selectReplacementSupport(value);
+                            }
+                          },
+                  ),
+                ),
+              ],
+            );
+          },
         ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const Key('preview-replacement-button'),
+          onPressed: canPreview
+              ? () {
+                  workflow.previewSelectedReplacement();
+                }
+              : null,
+          icon: state.phase == MvpWorkflowPhase.previewing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.compare_arrows),
+          label: Text(
+            state.phase == MvpWorkflowPhase.previewing
+                ? 'Calculating...'
+                : 'Preview replacement',
+          ),
+        ),
+        if (state.preview != null) ...<Widget>[
+          const SizedBox(height: 16),
+          _PreviewPanel(state: state, workflow: workflow),
+        ],
       ],
     );
   }
@@ -1369,9 +1581,9 @@ class _PreviewPanel extends StatelessWidget {
         _supportName(group.supports, preview.edit.replacedSupportId) ??
         preview.edit.replacedSupportId.value;
     final replacementName = preview.edit.replacement.displayName;
-    return _Panel(
+    return Column(
       key: const Key('preview-panel'),
-      title: 'Preview result',
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Wrap(
           spacing: 24,
@@ -1404,18 +1616,24 @@ class _PreviewPanel extends StatelessWidget {
               'game data ${preview.baselineReply.gameData.version}',
         ),
         const SizedBox(height: 16),
-        const _MetricHeaderRow(),
-        for (final metric in calculatorRequiredMetrics)
-          if (preview.metrics[metric] != null)
-            _MetricRow(
-              key: ValueKey<String>('metric-row-${metric.wireName}'),
-              delta: preview.metrics[metric]!,
-            ),
-        const SizedBox(height: 8),
-        const Text(
-          'Values are shown to up to three decimal places. Hit DPS matches '
-          'the PoB2 desktop damage display for this fixture.',
-          style: TextStyle(fontSize: 12, color: pscSecondary),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: pscInset,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: pscCopper),
+          ),
+          child: Column(
+            children: <Widget>[
+              const _MetricHeaderRow(),
+              for (final metric in calculatorRequiredMetrics)
+                if (preview.metrics[metric] != null)
+                  _MetricRow(
+                    key: ValueKey<String>('metric-row-${metric.wireName}'),
+                    delta: preview.metrics[metric]!,
+                  ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         Wrap(
@@ -1423,6 +1641,11 @@ class _PreviewPanel extends StatelessWidget {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: <Widget>[
+            OutlinedButton(
+              key: const Key('discard-preview-button'),
+              onPressed: state.isBusy ? null : workflow.discardPreview,
+              child: const Text('Discard preview'),
+            ),
             FilledButton.icon(
               key: const Key('apply-edit-button'),
               onPressed: state.isBusy
@@ -1431,11 +1654,7 @@ class _PreviewPanel extends StatelessWidget {
                       workflow.applyPreviewedEdit();
                     },
               icon: const Icon(Icons.check_circle_outline),
-              label: const Text('Apply replacement'),
-            ),
-            const Text(
-              'Applying creates one working revision and one undo step.',
-              style: TextStyle(fontSize: 12, color: pscSecondary),
+              label: const Text('Apply change'),
             ),
           ],
         ),
@@ -1479,7 +1698,7 @@ class _MetricHeaderRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const style = TextStyle(fontWeight: FontWeight.w700, color: pscPrimary);
+    const style = TextStyle(fontWeight: FontWeight.w700, color: pscInk);
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: const BoxDecoration(
@@ -1490,7 +1709,7 @@ class _MetricHeaderRow extends StatelessWidget {
           Expanded(flex: 14, child: Text('Metric', style: style)),
           Expanded(flex: 11, child: Text('Baseline', style: style)),
           Expanded(flex: 11, child: Text('Candidate', style: style)),
-          Expanded(flex: 12, child: Text('Delta', style: style)),
+          Expanded(flex: 12, child: Text('Change', style: style)),
           Expanded(flex: 8, child: Text('Unit', style: style)),
         ],
       ),
@@ -1509,11 +1728,15 @@ class _MetricRow extends StatelessWidget {
     final deltaText = deltaValue == null
         ? _unmeasuredStatus(delta.baseline.status, delta.candidate.status)
         : _formatSignedDelta(deltaValue);
-    final deltaColor = deltaValue == null
-        ? pscSecondary
-        : deltaValue < 0
-        ? pscAccent
-        : pscPrimary;
+    final deltaColor = switch (deltaValue) {
+      null => pscSecondary,
+      < 0 => pscAccent,
+      > 0 => pscPositive,
+      _ => pscInk,
+    };
+    const numericStyle = TextStyle(
+      fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+    );
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
@@ -1531,13 +1754,28 @@ class _MetricRow extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
-          Expanded(flex: 11, child: Text(_formatMetricResult(delta.baseline))),
-          Expanded(flex: 11, child: Text(_formatMetricResult(delta.candidate))),
+          Expanded(
+            flex: 11,
+            child: Text(
+              _formatMetricResult(delta.baseline),
+              style: numericStyle,
+            ),
+          ),
+          Expanded(
+            flex: 11,
+            child: Text(
+              _formatMetricResult(delta.candidate),
+              style: numericStyle,
+            ),
+          ),
           Expanded(
             flex: 12,
             child: Text(
               deltaText,
-              style: TextStyle(fontWeight: FontWeight.w600, color: deltaColor),
+              style: numericStyle.copyWith(
+                fontWeight: FontWeight.w600,
+                color: deltaColor,
+              ),
             ),
           ),
           Expanded(flex: 8, child: Text(_metricUnit(delta))),
@@ -1555,24 +1793,21 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: pscPanel,
-        border: Border.all(color: pscMuted),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            title,
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(color: pscPrimary, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 12),
-          ...children,
-        ],
+    return PscGlassPanel(
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              title,
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(color: pscAction, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 12),
+            ...children,
+          ],
+        ),
       ),
     );
   }

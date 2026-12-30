@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:psc/calculator.dart';
 import 'package:psc/main.dart';
 import 'package:psc/planner.dart';
+import 'package:psc/src/ui/psc_theme.dart';
 
 const String _fixturePath = 'test/fixtures/pob2_workflow_fixture.xml';
 const String _missingPath = 'test/fixtures/does_not_exist_w08.xml';
@@ -96,6 +97,50 @@ Future<void> _previewReplacement(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('wide glass workspace keeps character and comparison visible', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 720);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final workflow = _workflow(
+      pickFile: () async => _fixturePath,
+      engineProvider: () => _ImmediateEngine(
+        (request) => _replyFor(
+          request,
+          candidateMana: MetricResult.measured(
+            unit: MetricUnit.mana,
+            value: 14,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(PscApp(workflow: workflow));
+    await _openFixture(tester);
+    await _previewReplacement(tester);
+
+    final character = find.byKey(const Key('character-inspection-panel'));
+    final preview = find.byKey(const Key('preview-panel'));
+    expect(
+      tester.getTopRight(character).dx,
+      lessThan(tester.getTopLeft(preview).dx),
+    );
+    expect(tester.getTopLeft(find.text('Equipped gear')).dy, lessThan(720));
+    expect(tester.widget<Text>(find.text('-27.419')).style?.color, pscAccent);
+    expect(tester.widget<Text>(find.text('+2')).style?.color, pscPositive);
+    final originalPlan = workflow.state.plan;
+
+    final discard = find.byKey(const Key('discard-preview-button'));
+    await tester.ensureVisible(discard);
+    await tester.tap(discard);
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(workflow.state.plan, same(originalPlan));
+    expect(workflow.state.history.isEmpty, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('app displays the PoE Simple Command title', (
     WidgetTester tester,
   ) async {

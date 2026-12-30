@@ -1,15 +1,15 @@
 # PSC Windows visual direction
 
-The product owner approved the teal-and-copper direction for PSC. Use this comparison screen as the visual reference for future Windows UI work, including the Character and Passive Tree screens.
+The product owner approved the frosted teal-and-copper design for PSC. Use this comparison screen as the visual reference for future Windows UI work, including Character and Passive Tree.
 
-![Approved PSC Windows comparison concept](psc-windows-teal-copper.png)
+![Approved PSC frosted-glass Windows comparison concept](psc-windows-glass.png)
 
 ## Palette and roles
 
 | Color | Role |
 | --- | --- |
 | `#0D1B1B` | Deep charcoal-teal shell, navigation rail, gutters, and recessed results |
-| `#2C3531` | Lifted graphite panels with clear separation from the shell |
+| `#2C3531` | Graphite base for translucent panels, lifted above the shell |
 | `#116466` | Teal selected controls and focus accents |
 | `#D9B08C` | Muted copper for headings and fine details |
 | `#FFCB9A` | Pale copper for the primary action, such as Apply change |
@@ -17,7 +17,7 @@ The product owner approved the teal-and-copper direction for PSC. Use this compa
 | `#D88B85` | Muted red for negative deltas |
 | `#74BD92` | Muted green for positive deltas |
 
-Keep large surfaces dark with enough contrast to see where navigation, cards, and inset tables begin. Keep the faceted detail in the header and the app mark. Use solid, quiet surfaces behind the data.
+Keep the shell dark and use clipped, lightly blurred glass with restrained teal edge light on the main panels. Keep copper highlights and faceted detail in the header and primary action. Use opaque smoked glass behind dense data to keep values legible.
 
 ## Workspace
 
@@ -26,4 +26,4 @@ Keep large surfaces dark with enough contrast to see where navigation, cards, an
 - Color changes by numerical direction. Keep the plus or minus sign visible, even when the direction has a different practical meaning. For example, lower Mana Cost is still a negative delta. Use explicit labels for empty slots, unavailable data, uncalculated results, and warnings.
 - Favor legible text, contrast on every surface, visible keyboard focus, and non-color cues for selection and errors. Keep navigation and screen space for planner tasks.
 
-The mockup shows one populated comparison state. Gear statuses are illustrative. Use real imported state and calculator results in the app. The theme and core-state review are part of [P12](../implementation/02-planner.md#p12-apply-the-windows-palette-and-review-core-states).
+The current Windows workspace implements the glass shell, character inspection, and working-plan comparison. The comparison mockup also shows destinations and a baseline control that depend on later planner packets. Gear statuses in the mockup are illustrative. The remaining core-state review is part of [P12](../implementation/02-planner.md#p12-apply-the-windows-palette-and-review-core-states).
