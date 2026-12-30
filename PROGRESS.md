@@ -659,3 +659,22 @@
   - Focused markup/guide tests -> 9 passed.
   - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
 - Fixes and reasons: Fixed the final P05B review correction and captured the R01 distribution inventory note.
+
+### P05B second follow-up lead engineer review
+
+- Reviewed `2d0ec3d`. The reported literal comparison is preserved. Formatting, Flutter analysis, all 9 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+- One regression remains before sign-off. The markup allowlist omits GGG's documented `unique` color tag. See the [P05B second follow-up review](docs/implementation/P05B-open-guide-recommendations.md#second-follow-up-lead-engineer-review) for the reproduction and expected output.
+
+### 2026-12-30 follow-up - P05B Unique markup tag correction
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Restore the documented `unique` Build Planner color tag while preserving literal comparisons.
+- Actual work:
+  - `app/lib/src/guide/guide_markup.dart`: added `unique` to the supported markup tag allowlist.
+  - Added a regression asserting a literal comparison plus `<unique>{Kalandra's Touch}` renders with the tag stripped and comparison preserved.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused presentation tests -> 2 passed.
+  - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
+- Fixes and reasons: Fixed the final P05B follow-up review regression.

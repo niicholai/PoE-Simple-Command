@@ -67,3 +67,17 @@ For the R01 distribution inventory, include the gem-name table compiled into the
 - Added regression assertions covering literal comparison text plus subsequent color tag and unknown angle-bracket text; existing nested/RGB cases remain covered.
 - Recorded the compiled gem-name table and its PoB2 0.28.1 `Data/Gems.lua` / Grinding Gear Games attribution in the R01 packaging questions in `docs/implementation/W02-pob2-headless.md`.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused markup/guide tests -> 9 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.
+
+### Second follow-up lead engineer review
+
+Reviewed `2d0ec3d`. The literal comparison reproduction now returns `Keep life < 50% before using a flask.`. Unknown angle-bracket text is preserved, and the nested and RGB tests pass. The compiled gem-name table is recorded for the R01 distribution inventory.
+
+**Restore the documented Unique color tag.** The new allowlist omits `unique`. In a direct renderer probe, `Prefer <unique>{Kalandra's Touch}.` remained unchanged. Before this correction it rendered as `Prefer Kalandra's Touch.`. Recognize the `unique` tag and add a regression that strips it while preserving a nearby literal comparison. The official Build Planner color table includes `unique`. [GGG format reference](https://www.pathofexile.com/developer/docs/game#build-planner) · [Markup renderer](../../app/lib/src/guide/guide_markup.dart)
+
+Formatting, Flutter analysis, all 9 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+
+### 2026-12-30 follow-up - Unique markup tag correction
+
+- `app/lib/src/guide/guide_markup.dart`: restored the documented `unique` color tag to the supported-tag allowlist.
+- Added a regression rendering `Keep life < 50% and prefer <unique>{Kalandra's Touch}.` as `Keep life < 50% and prefer Kalandra's Touch.`, preserving the literal comparison and stripping the tag.
+- Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused presentation test -> 2 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.

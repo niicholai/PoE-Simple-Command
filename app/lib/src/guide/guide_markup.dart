@@ -19,6 +19,7 @@ const Set<String> _supportedGuideMarkupTags = <String>{
   'bronze',
   'silver',
   'gold',
+  'unique',
 };
 
 final RegExp _rgbGuideMarkupTag = RegExp(

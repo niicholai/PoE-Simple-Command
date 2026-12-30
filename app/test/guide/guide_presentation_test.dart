@@ -44,6 +44,12 @@ void main() {
         ),
         'Compare <known> and <180> stays before highlight.',
       );
+      expect(
+        renderGuideMarkup(
+          'Keep life < 50% and prefer <unique>{Kalandra\'s Touch}.',
+        ),
+        'Keep life < 50% and prefer Kalandra\'s Touch.',
+      );
     });
   });
 }
