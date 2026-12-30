@@ -493,3 +493,9 @@
   - Focused share-code tests -> 18 passed.
   - Full `flutter test` without runtime env -> 111 passed, 10 skipped.
 - Fixes and reasons: Fixed the remaining review finding by validating stream completion against the consumed input boundary rather than the payload's final bytes.
+
+### 2026-12-30 follow-up. P03 lead engineer sign-off
+
+- P03 passed review on `4d55a97`. The duplicate-trailer, truncated-stream, and invalid-retry regressions passed. A real PoB2 0.28.1 rerun confirmed the matching baseline from both the W02 XML and its share code.
+- Formatting, Flutter analysis, all 18 focused tests, all 121 tests with the pinned runtime enabled, and the Windows release build passed.
+- [P04](docs/implementation/02-planner.md#p04-show-character-gear-and-skill-groups) is ready for the owner's approval. See the [P03 sign-off](docs/implementation/P03-share-code-import.md#lead-engineer-sign-off).

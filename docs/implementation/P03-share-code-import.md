@@ -67,3 +67,11 @@ The invalid-retry correction passed, and the original truncated zlib and gzip ca
 - `app/lib/src/planner/pob2_share_code.dart`: completion validation now finds the earliest valid zlib/gzip stream boundary by checking each matching trailer candidate with the bounded decoder and requires that boundary to equal the full payload length. Trailing duplicate trailers and other excess bytes are rejected without bypassing the decoded-output limit.
 - Added regressions for duplicated zlib/gzip trailers and for preserving the active plan, preview, and history when a duplicated zlib trailer is submitted.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused share-code tests -> 18 passed; full `flutter test` without runtime env -> 111 passed, 10 skipped.
+
+### Lead engineer sign-off
+
+P03 passed review on `4d55a97`. The duplicate-trailer reproduction now reports an import error and preserves the active plan. The focused regressions also verified preview and undo history preservation, truncated zlib and gzip rejection, and clearing a pending import on an invalid retry.
+
+An independent workflow check used the pinned W02 XML and a share code encoded from the same file. PoB2 0.28.1 returned 56.84375 Hit DPS and 12 Mana Cost for both imports. Formatting, Flutter analysis, all 18 focused tests, all 121 tests with the pinned runtime enabled, and the Windows release build passed.
+
+[P04, Show character gear and skill groups](02-planner.md#p04-show-character-gear-and-skill-groups), is ready for the owner's approval.
