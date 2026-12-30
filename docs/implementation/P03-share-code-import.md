@@ -55,3 +55,9 @@ P03 commit `74a1d7e` needs two corrections before P04. Formatting, Flutter analy
 - `app/lib/src/planner/mvp_workflow.dart`: a failed share-code submission clears any earlier pending source/reopen/share-code target, so an invalid retry cannot leave the prior code queued for Discard or Save.
 - Added regressions for truncated zlib/gzip trailers, arbitrary trailing padding, plan/preview/history preservation on truncated share-code failure, workflow retry clearing, and widget retry invalidation with plan/history preservation.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused share-code tests -> 16 passed; full `flutter test` without runtime env -> 109 passed, 10 skipped.
+
+### Follow-up review of `df06a2b`
+
+The invalid-retry correction passed, and the original truncated zlib and gzip cases now fail import. Formatting, Flutter analysis, all 16 focused tests, all 119 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. The pinned XML and share-code imports still produced 56.84375 Hit DPS and 12 Mana Cost.
+
+**Require the zlib stream to consume the entire payload.** I appended a second copy of the four-byte zlib trailer to the pinned fixture's share code. Import accepted the extra bytes and replaced the active plan without an error. The decoder stops at the first stream end, while the completion check compares the last four bytes of the supplied payload. That check can therefore validate bytes outside the stream. Validate stream completion and consumed input at the same boundary, while retaining the decoded-output limit. Add a regression that rejects a valid zlib stream with a duplicated trailer and preserves the active plan. This is the remaining correction before P04.

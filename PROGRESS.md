@@ -474,3 +474,8 @@
   - Focused share-code tests -> 16 passed.
   - Full `flutter test` without runtime env -> 109 passed, 10 skipped.
 - Fixes and reasons: Fixed both review findings: complete compressed-stream validation with checksum/length checks and pending-target invalidation on failed retries.
+
+### 2026-12-30 follow-up. P03 correction review
+
+- Reviewed `df06a2b`. The invalid retry and original truncated-trailer regressions passed. Formatting, Flutter analysis, all 16 focused tests, all 119 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
+- One correction remains before P04. A share code with a duplicate zlib trailer still replaces the active plan. See the [P03 follow-up review](docs/implementation/P03-share-code-import.md#follow-up-review-of-df06a2b) for the reproduction and required regression.
