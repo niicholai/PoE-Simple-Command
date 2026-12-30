@@ -32,7 +32,7 @@ Use the progress record for every packet, including read-only checks. Keep secre
 - Verify through the normal call path described in the packet. Add the focused regression cases the packet calls for. When schema, data, or engine behavior changes, test the old input as well as the new case.
 - Treat imported files, runtime messages, provider replies, and model output as external data. Parse and validate at the boundary. Keep unknown, unsupported, and known-empty states distinct. Preserve the active plan when an import, preview, or write fails.
 - Keep test runs local and deterministic by default. Live calls, actual Windows packaging, and manual checks have separate evidence. Handle credentials through the approved local mechanism or a stub. Never include keys, account data, or personal fixture contents in source, logs, or handoffs.
-- Avoid unrelated dependency upgrades, refactors, new dependencies without a packet need, and tool-generated changes outside the assignment. Use the repository's Git workflow if established. Do not reset, clean, push, deploy, or publish as part of a coding packet. Only create a commit when the assignment or established workflow calls for one.
+- Avoid unrelated dependency upgrades, refactors, and tool-generated changes outside the assignment. Add dependencies only when the packet needs them. Follow the Git handoff below. Deployment and release publication are separate owner decisions.
 
 ## Verification
 
@@ -46,9 +46,16 @@ flutter test <relevant test file or directory>
 
 Use actual paths with no angle brackets. Run `flutter test` without a filter for cross-cutting changes and release checks. Use `flutter build windows` for the packets that call for a Windows build. Run formatting normally on touched Dart files first when needed. Run any additional checks listed in the packet. Record each command and observed pass, fail, or blocked result. Note which results came from fixtures or stubs.
 
+## Git handoff
+
+1. After verification, finish the packet or correction entry in `PROGRESS.md`. Run `git status --short --branch` and check the current branch and its configured upstream.
+2. Stage only the packet's changed files, including its progress entry and any requested evidence, using explicit paths. Review `git diff --cached --stat` and `git diff --cached --check`. Keep unrelated changes, local secrets, personal fixtures, and generated build output out of the commit.
+3. Commit with the packet ID and a short description. Run `git push` to the configured upstream. Keep history intact. If Git reports a missing upstream, a conflict, rejected push, or an authorization error, report the exact blocker and the local commit ID if available.
+4. Report the commit ID and push result in chat. For a partial or blocked packet, report its status and any uncommitted work. Review and explicit owner approval still apply after a successful push.
+
 ## Handoff and stop
 
-Update `PROGRESS.md`, then send the product owner this short handoff in chat.
+Update `PROGRESS.md` and complete the Git handoff, then send the product owner this summary in chat.
 
 ```text
 Packet
@@ -56,6 +63,7 @@ Status (ready for review, blocked, or partial)
 Implemented behavior and changed files
 Verification commands and results
 Fixes made and why, or None
+Commit ID and push result, or blocker
 Remaining checks, assumptions, or blockers
 Inputs the next packet needs
 ```

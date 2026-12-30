@@ -6,12 +6,12 @@ One DeepSeek V4.1 Flash 1214 instance does all implementation work in the same s
 
 1. Open [the DeepSeek instructions](docs/implementation/WORKER.md).
 2. In your DeepSeek session, provide those instructions, [PRD.md](PRD.md), and the [W00 packet](docs/implementation/01-windows-mvp.md#w00-check-windows-readiness). With workspace access, DeepSeek can read those files directly.
-3. After each packet, review DeepSeek's summary and its entry in the repository-root `PROGRESS.md`. DeepSeek ends its turn and waits for your explicit approval before beginning the next packet in the same session.
+3. After each packet, review DeepSeek's summary, its entry in the repository-root `PROGRESS.md`, and the pushed commit. DeepSeek ends its turn and waits for your explicit approval before beginning the next packet in the same session.
 
 Paste this into your DeepSeek session to start W00
 
 ```text
-You are the sole coding agent for PSC. Work directly in this same DeepSeek session throughout the roadmap. Do not spawn subagents, delegate work, or start another coding session. Work on W00 only. Read docs/implementation/WORKER.md, PRD.md, and the W00 heading in docs/implementation/01-windows-mvp.md. Follow applicable workspace instructions. Create or update PROGRESS.md in the repository root with the packet ID and title, intended work, actual work, outcome and verification, and any fixes with reasons. Give me a completion or blocker summary in chat, then stop. Wait for my explicit approval before starting the next packet.
+You are the sole coding agent for PSC. Work directly in this same DeepSeek session throughout the roadmap. Do not spawn subagents, delegate work, or start another coding session. Work on W00 only. Read docs/implementation/WORKER.md, PRD.md, and the W00 heading in docs/implementation/01-windows-mvp.md. Follow applicable workspace instructions. Create or update PROGRESS.md in the repository root with the packet ID and title, intended work, actual work, outcome and verification, and any fixes with reasons. Follow the Git handoff in WORKER.md. Give me a completion or blocker summary in chat, then stop. Wait for my explicit approval before starting the next packet.
 ```
 
 For each later packet, give your approval and name the packet in the same DeepSeek session. DeepSeek reads the existing `PROGRESS.md`, the packet, and the relevant prerequisites before starting. If it lacks direct workspace access, paste the needed instructions, packet text, progress entry, and repository context into that session.
@@ -22,6 +22,10 @@ DeepSeek creates `PROGRESS.md` in the repository root during W00 and maintains i
 
 DeepSeek sends you a chat summary of what it completed, what it verified, any fixes, and anything still outstanding. It then ends its turn. A completed checklist or a green test run is evidence for your review. Only your explicit approval authorizes DeepSeek to start the next packet.
 
+## Git handoff
+
+After completing and verifying an assigned packet or correction, DeepSeek updates `PROGRESS.md`, stages the packet's files, commits with the packet ID, and pushes to the current branch's configured upstream. The chat summary includes the commit ID and push result. The lead engineer uses the same scoped stage, commit, and push workflow for review records and other changes. A push publishes the work for review. Your approval still controls when DeepSeek starts the next packet.
+
 ## When DeepSeek should alert you for lead engineer review
 
 DeepSeek must put **Lead engineer review due** at the top of its chat summary at each checkpoint below. The alert names the checkpoint, links the `PROGRESS.md` entry and relevant files, gives the verification results and open issues, and asks you to bring that summary to your lead engineer. DeepSeek records the checkpoint in the progress entry and waits for you to confirm that the review is complete and approve the next packet.
@@ -29,7 +33,7 @@ DeepSeek must put **Lead engineer review due** at the top of its chat summary at
 | Checkpoint | What to bring for review |
 |---|---|
 | After W04, before W05 | Windows scaffold, pinned PoB2 evidence, calculator contract, and process behavior on success and failure. See the [W04 review and correction](docs/implementation/W04-lead-engineer-review.md). |
-| After W07, before W08 | The support-swap comparison against PoB2 and evidence that the imported reference and working revision were preserved. |
+| After W07, before W08 | The support-swap comparison against PoB2 and evidence that the imported reference and working revision were preserved. See the [W07 review and corrections](docs/implementation/W07-lead-engineer-review.md). |
 | At each phase exit | W10, P12, S07, A08, and R05. Include the phase exit evidence listed below. Bring R06 for review before Android and any proposed Dart calculator cutover before switching the production engine. |
 | When a packet exposes a shared contract change or a blocker that affects later packets | Flag changes to the calculator protocol, save schema, or apply and undo behavior. If the issue becomes clear mid-packet, alert you then and pause the affected work. |
 
@@ -59,7 +63,7 @@ Read each phase in order, top to bottom. Advance to the next phase after the lis
 
 ## Release decisions to verify
 
-- Confirm the local Windows toolchain before generating the app scaffold. At planning time the shell found Git among the checked development tools. Flutter, Dart, and Lua still need a readiness check. The workspace starts with planning files and no app scaffold or Git repository.
+- W00 records Windows toolchain readiness. The project now has a Git repository with a GitHub upstream.
 - Start with one immutable PoB2 revision and matching game data. Record provenance, runtime requirements, and limits found in the Windows probe. Review redistribution for the exact packaged components.
 - Obtain a PoB2 save file and share code and leveling and endgame .build exports from each guide provider. Confirm minimum coverage with the owner where artifacts omit fields.
 - Use the PRD's provisional Power target of useful small-budget results within a few seconds. Set the release threshold after measuring a minimal custom build and a complex imported build on named hardware.
