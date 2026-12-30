@@ -1,0 +1,43 @@
+# P02 - Source switching with dirty-state protection
+
+Date: 2026-12-30
+
+## Scope
+
+This packet adds a source selector for the working plan and protects unsaved edits when switching sources. Only implemented import routes are enabled; unavailable routes explain when they arrive. Switching away from a dirty working plan routes through Save, Discard, or Cancel. Cancel, a failed save, or a failed import preserves the active source and working edits, and a successful save before a successful switch leaves a reopenable prior plan.
+
+## Files and behavior
+
+- `app/lib/src/planner/mvp_workflow.dart`:
+  - Added `PlannerSourceOption` (`characterSnapshot`, `newPassiveTree`, `guideFile`) with labels, availability, and unavailable reasons. Character snapshot (`PoB2 XML`) is enabled; new plan/passive tree is deferred to P09 and guide files to P05.
+  - Added `cleanWorkingRevisionId` and `hasUnsavedEdits` to `MvpWorkflowState`. Imports and reopened saves establish a clean working revision; applying an edit makes the plan dirty until undoing back to the clean revision or saving it.
+  - `requestSourceSwitch` performs a clean switch directly. When the active plan has unsaved edits it records `pendingSourceSwitch` and waits for a Save, Discard, or Cancel decision.
+  - `cancelPendingSourceSwitch` clears the prompt without changing source, working revision, history, or preview.
+  - `discardAndSwitchSource` clears the pending decision and starts the switch without dropping the current plan until the replacement import succeeds. A cancelled picker or failed import leaves the old source, working revision, history, and edits active.
+  - `saveAndSwitchSource` saves the current plan before switching. If the entered name matches the current named save (or is empty with a current save), it updates that save under the same stable ID/name; otherwise it creates a new named save. A failed save clears the prompt, shows `saveFailed`, and preserves the active source and edits. After a successful save, the switch runs; a cancelled picker or failed import leaves the saved plan active and reopenable.
+  - Added `sourceUnavailable` error handling for unavailable routes.
+- `app/lib/src/save/planner_save_repository.dart`:
+  - Added `updateExisting` to update a named save under its stable ID/name using the existing atomic write path, preserving the last readable save if writing fails.
+- `app/lib/src/ui/psc_mvp_screen.dart`:
+  - Added the `Plan source` panel with a source selector, disabled unavailable options with explicit reasons, and a clean/dirty status line.
+  - Added the `Unsaved changes` prompt with Save, Discard, and Cancel controls plus a plan-name field; prefills the current save name when one exists.
+  - Added a `source-error` banner for unavailable source attempts.
+- `app/README.md` notes the source selector and dirty-state Save/Discard/Cancel route.
+- Tests:
+  - `app/test/planner/mvp_source_switch_test.dart`: clean switch, Cancel preservation, unavailable source explanations, Discard with failed and successful import, failed save (write failure and empty name) preservation, successful save/update before switch with reopenable prior plan, and successful update before a failed import.
+  - `app/test/mvp_source_switch_screen_test.dart`: widget tests for available/unavailable source options, clean switching, dirty Cancel, dirty Discard with failed import then successful switch, dirty Save failure, and successful Save before switch leaving a reopenable prior plan.
+
+## Verification
+
+- `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+- `flutter analyze` -> `No issues found!`.
+- Focused P02 tests (`test/planner/mvp_source_switch_test.dart`, `test/mvp_source_switch_screen_test.dart`) -> 14 passed (8 workflow + 6 widget).
+- Full `flutter test` without runtime environment -> 84 passed, 10 skipped.
+- Full `flutter test` with pinned runtime env vars -> 94 passed.
+- `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+
+## Limits
+
+- Guide file and new-plan/passive-tree sources are shown disabled with explanations; their import/creation behavior belongs to P05/P09.
+- Dirty state is based on the working revision relative to the last imported or saved clean revision; uncommitted preview selections do not mark the plan dirty.
+- No autosave or separate update/rename/delete UI is added; Save during a switch updates the current named save when the name matches or creates a new named save.

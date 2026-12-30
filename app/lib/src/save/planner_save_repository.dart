@@ -206,6 +206,40 @@ final class PlannerSaveRepository {
     return _readRecord(file, expectedId: id);
   }
 
+  SavedPlanRecord updateExisting({
+    required SaveId id,
+    required PlannerState state,
+  }) {
+    final existing = open(id);
+    final savedAt = _clock().toUtc();
+    final encoded = const JsonEncoder.withIndent('  ').convert(
+      PlannerSaveCodec.encodeDocument(
+        id: id,
+        name: existing.name,
+        savedAt: savedAt,
+        state: state,
+      ),
+    );
+    final target = _fileFor(id);
+    try {
+      _writer(target, encoded);
+    } catch (error) {
+      if (error is SaveException) {
+        rethrow;
+      }
+      throw SaveWriteException(
+        'Could not write saved plan "${existing.name}".',
+        cause: error,
+      );
+    }
+    return SavedPlanRecord(
+      id: id,
+      name: existing.name,
+      savedAt: savedAt,
+      state: state,
+    );
+  }
+
   SavedPlanRecord _readRecord(File file, {required SaveId expectedId}) {
     final String contents;
     try {

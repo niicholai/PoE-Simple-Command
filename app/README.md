@@ -16,7 +16,7 @@ flutter pub get
 flutter run -d windows
 ```
 
-The main screen opens a user-supplied PoB2 XML file, shows the imported source and selected skill, previews one support replacement, and lets you apply the reviewed replacement and undo applied working edits in order. The calculator needs the pinned local PoB2 runtime, LuaJIT executable, and wrapper script before previewing.
+The main screen opens a user-supplied PoB2 XML file, shows the imported source and selected skill, previews one support replacement, and lets you apply the reviewed replacement and undo applied working edits in order. The source selector enables the implemented PoB2 XML character-snapshot route and explains unavailable guide/new-plan routes; switching away from unsaved edits prompts for Save, Discard, or Cancel. The calculator needs the pinned local PoB2 runtime, LuaJIT executable, and wrapper script before previewing.
 
 Set the runtime configuration with environment variables before launching:
 

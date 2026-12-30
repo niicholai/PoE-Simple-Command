@@ -19,6 +19,30 @@ enum MvpWorkflowErrorKind {
   saveFailed,
   loadFailed,
   editFailed,
+  sourceUnavailable,
+}
+
+enum PlannerSourceOption { characterSnapshot, newPassiveTree, guideFile }
+
+extension PlannerSourceOptionDetails on PlannerSourceOption {
+  String get label {
+    return switch (this) {
+      PlannerSourceOption.characterSnapshot => 'Character snapshot (PoB2 XML)',
+      PlannerSourceOption.newPassiveTree => 'New plan (passive tree)',
+      PlannerSourceOption.guideFile => 'Guide file (Mobalytics/Maxroll)',
+    };
+  }
+
+  bool get isAvailable => this == PlannerSourceOption.characterSnapshot;
+
+  String get unavailableReason {
+    return switch (this) {
+      PlannerSourceOption.characterSnapshot => '',
+      PlannerSourceOption.newPassiveTree =>
+        'New plan creation is added with passive tree editing in P09.',
+      PlannerSourceOption.guideFile => 'Guide file import is added in P05.',
+    };
+  }
 }
 
 final class MvpWorkflowError {
@@ -63,6 +87,8 @@ final class MvpWorkflowState {
     this.savedPlans = const <SavedPlanSummary>[],
     this.currentSave,
     this.history = const PlannerEditHistory(),
+    this.cleanWorkingRevisionId,
+    this.pendingSourceSwitch,
   });
 
   final PlannerState? plan;
@@ -77,8 +103,18 @@ final class MvpWorkflowState {
   final List<SavedPlanSummary> savedPlans;
   final SavedPlanSummary? currentSave;
   final PlannerEditHistory history;
+  final RevisionId? cleanWorkingRevisionId;
+  final PlannerSourceOption? pendingSourceSwitch;
 
   bool get isBusy => phase != MvpWorkflowPhase.idle;
+
+  bool get hasUnsavedEdits {
+    final currentPlan = plan;
+    if (currentPlan == null) {
+      return false;
+    }
+    return cleanWorkingRevisionId != currentPlan.working.id;
+  }
 
   SupportChoice? get selectedTarget {
     final key = selectedTargetSupportId;
@@ -119,6 +155,8 @@ final class MvpWorkflowState {
     Object? savedPlans = _unset,
     Object? currentSave = _unset,
     Object? history = _unset,
+    Object? cleanWorkingRevisionId = _unset,
+    Object? pendingSourceSwitch = _unset,
   }) {
     return MvpWorkflowState(
       plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
@@ -157,6 +195,12 @@ final class MvpWorkflowState {
       history: identical(history, _unset)
           ? this.history
           : history as PlannerEditHistory,
+      cleanWorkingRevisionId: identical(cleanWorkingRevisionId, _unset)
+          ? this.cleanWorkingRevisionId
+          : cleanWorkingRevisionId as RevisionId?,
+      pendingSourceSwitch: identical(pendingSourceSwitch, _unset)
+          ? this.pendingSourceSwitch
+          : pendingSourceSwitch as PlannerSourceOption?,
     );
   }
 }
@@ -222,11 +266,154 @@ final class MvpWorkflow {
     }
   }
 
-  Future<void> openFile() async {
+  Future<void> openFile() {
+    return requestSourceSwitch(PlannerSourceOption.characterSnapshot);
+  }
+
+  Future<void> requestSourceSwitch(PlannerSourceOption source) async {
     if (_state.isBusy) {
       return;
     }
-    _state = _state.copyWith(phase: MvpWorkflowPhase.importing, error: null);
+    if (!source.isAvailable) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.sourceUnavailable,
+          title: 'Source unavailable',
+          message:
+              '${source.label} is not available yet. '
+              '${source.unavailableReason}',
+        ),
+      );
+      _notify();
+      return;
+    }
+    if (_state.plan != null && _state.hasUnsavedEdits) {
+      _state = _state.copyWith(pendingSourceSwitch: source, error: null);
+      _notify();
+      return;
+    }
+    await _performSourceSwitch(source);
+  }
+
+  void cancelPendingSourceSwitch() {
+    if (_state.isBusy || _state.pendingSourceSwitch == null) {
+      return;
+    }
+    _state = _state.copyWith(pendingSourceSwitch: null);
+    _notify();
+  }
+
+  Future<void> discardAndSwitchSource() async {
+    if (_state.isBusy) {
+      return;
+    }
+    final target = _state.pendingSourceSwitch;
+    if (target == null) {
+      return;
+    }
+    _state = _state.copyWith(pendingSourceSwitch: null, error: null);
+    _notify();
+    await _performSourceSwitch(target);
+  }
+
+  Future<void> saveAndSwitchSource(String name) async {
+    if (_state.isBusy) {
+      return;
+    }
+    final target = _state.pendingSourceSwitch;
+    if (target == null) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    if (plan == null) {
+      _state = state.copyWith(
+        pendingSourceSwitch: null,
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: 'Open or reopen a plan before saving.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    final repository = saveRepository;
+    if (repository == null) {
+      _state = state.copyWith(
+        pendingSourceSwitch: null,
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: 'Save storage is not configured.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    try {
+      final trimmed = name.trim();
+      final currentSave = state.currentSave;
+      final SavedPlanRecord record;
+      if (currentSave != null &&
+          (trimmed.isEmpty ||
+              trimmed.toLowerCase() == currentSave.name.toLowerCase())) {
+        record = repository.updateExisting(id: currentSave.id, state: plan);
+      } else {
+        record = repository.saveNew(name: name, state: plan);
+      }
+      final savedPlans = _loadSavedPlans(fallback: record.summary);
+      _state = state.copyWith(
+        savedPlans: savedPlans,
+        currentSave: record.summary,
+        cleanWorkingRevisionId: plan.working.id,
+        pendingSourceSwitch: null,
+        error: null,
+      );
+      _notify();
+      await _performSourceSwitch(target);
+    } on SaveException catch (error) {
+      _state = state.copyWith(
+        pendingSourceSwitch: null,
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: error.message,
+        ),
+      );
+      _notify();
+    } catch (error) {
+      _state = state.copyWith(
+        pendingSourceSwitch: null,
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: _describeError(error),
+        ),
+      );
+      _notify();
+    }
+  }
+
+  Future<void> _performSourceSwitch(PlannerSourceOption source) async {
+    if (!source.isAvailable) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.sourceUnavailable,
+          title: 'Source unavailable',
+          message:
+              '${source.label} is not available yet. '
+              '${source.unavailableReason}',
+        ),
+      );
+      _notify();
+      return;
+    }
+    _state = _state.copyWith(
+      phase: MvpWorkflowPhase.importing,
+      error: null,
+      pendingSourceSwitch: null,
+    );
     _notify();
 
     String? path;
@@ -276,6 +463,7 @@ final class MvpWorkflow {
         selectedReplacementGemId: choices.selectedReplacementGemId,
         savedPlans: _state.savedPlans,
         currentSave: null,
+        cleanWorkingRevisionId: plan.working.id,
       );
     } on Pob2ImportException catch (error) {
       _setImportFailure(error.message);
@@ -362,6 +550,7 @@ final class MvpWorkflow {
       _state = _state.copyWith(
         savedPlans: savedPlans,
         currentSave: record.summary,
+        cleanWorkingRevisionId: plan.working.id,
         error: null,
       );
     } on SaveException catch (error) {
@@ -412,6 +601,7 @@ final class MvpWorkflow {
         selectedReplacementGemId: choices.selectedReplacementGemId,
         savedPlans: savedPlans,
         currentSave: record.summary,
+        cleanWorkingRevisionId: record.state.working.id,
       );
     } on Pob2ImportException catch (error) {
       _setLoadFailure(error.message);

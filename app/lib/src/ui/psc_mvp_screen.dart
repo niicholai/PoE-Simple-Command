@@ -46,6 +46,12 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
   }
 
   void _onWorkflowChanged() {
+    final state = _workflow.state;
+    if (state.pendingSourceSwitch != null &&
+        _saveNameController.text.trim().isEmpty &&
+        state.currentSave != null) {
+      _saveNameController.text = state.currentSave!.name;
+    }
     if (mounted) {
       setState(() {});
     }
@@ -83,6 +89,16 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                   const SizedBox(height: 16),
                   _ErrorBanner(error: state.error!),
                 ],
+                if (state.pendingSourceSwitch != null) ...<Widget>[
+                  const SizedBox(height: 16),
+                  _PendingSwitchPrompt(
+                    state: state,
+                    workflow: _workflow,
+                    saveNameController: _saveNameController,
+                  ),
+                ],
+                const SizedBox(height: 16),
+                _SourceSwitcher(state: state, workflow: _workflow),
                 const SizedBox(height: 16),
                 if (_workflow.supportsSaving) ...<Widget>[
                   _SavePanel(
@@ -229,6 +245,7 @@ class _ErrorBanner extends StatelessWidget {
       MvpWorkflowErrorKind.saveFailed => 'save-error',
       MvpWorkflowErrorKind.loadFailed => 'load-error',
       MvpWorkflowErrorKind.editFailed => 'edit-error',
+      MvpWorkflowErrorKind.sourceUnavailable => 'source-error',
     };
     return Container(
       key: Key(key),
@@ -256,6 +273,184 @@ class _ErrorBanner extends StatelessWidget {
                 Text(error.message),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SourceSwitcher extends StatelessWidget {
+  const _SourceSwitcher({required this.state, required this.workflow});
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final unavailable = PlannerSourceOption.values
+        .where((option) => !option.isAvailable)
+        .map((option) => '${option.label}: ${option.unavailableReason}')
+        .join('  •  ');
+    final dirtyText = state.plan == null
+        ? 'No active plan.'
+        : state.hasUnsavedEdits
+        ? 'Current plan has unsaved edits.'
+        : 'Current plan has no unsaved edits.';
+    return _Panel(
+      key: const Key('source-switcher-panel'),
+      title: 'Plan source',
+      children: <Widget>[
+        const Text(
+          'Choose a source for the working plan. Only implemented import '
+          'routes are enabled; switching away from unsaved edits asks for '
+          'Save, Discard, or Cancel.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 460,
+              child: InputDecorator(
+                decoration: const InputDecoration(
+                  labelText: 'Choose source',
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                ),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<PlannerSourceOption>(
+                    key: const Key('source-selector-dropdown'),
+                    value: null,
+                    hint: const Text('Select a source...'),
+                    isDense: true,
+                    isExpanded: true,
+                    items: PlannerSourceOption.values
+                        .map(
+                          (option) => DropdownMenuItem<PlannerSourceOption>(
+                            value: option,
+                            enabled: option.isAvailable,
+                            child: Text(
+                              option.isAvailable
+                                  ? option.label
+                                  : '${option.label} — unavailable',
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: state.isBusy
+                        ? null
+                        : (option) {
+                            if (option != null) {
+                              workflow.requestSourceSwitch(option);
+                            }
+                          },
+                  ),
+                ),
+              ),
+            ),
+            Text(
+              dirtyText,
+              key: const Key('dirty-state'),
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Unavailable now: $unavailable',
+          style: const TextStyle(fontSize: 12, color: pscSecondary),
+        ),
+      ],
+    );
+  }
+}
+
+class _PendingSwitchPrompt extends StatelessWidget {
+  const _PendingSwitchPrompt({
+    required this.state,
+    required this.workflow,
+    required this.saveNameController,
+  });
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+  final TextEditingController saveNameController;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = state.pendingSourceSwitch!;
+    return Container(
+      key: const Key('pending-source-switch'),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: pscPanel,
+        border: Border.all(color: pscAccent, width: 2),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            'Unsaved changes',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(color: pscAccent, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Switching source to ${target.label} will replace the active plan. '
+            'Choose Save, Discard, or Cancel before switching.',
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 16,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: <Widget>[
+              SizedBox(
+                width: 320,
+                child: TextField(
+                  key: const Key('switch-save-name-field'),
+                  controller: saveNameController,
+                  enabled: !state.isBusy,
+                  decoration: const InputDecoration(
+                    labelText: 'Plan name',
+                    hintText: 'Name before switching',
+                  ),
+                ),
+              ),
+              FilledButton(
+                key: const Key('switch-save-button'),
+                onPressed: state.isBusy
+                    ? null
+                    : () {
+                        workflow.saveAndSwitchSource(saveNameController.text);
+                      },
+                child: const Text('Save'),
+              ),
+              OutlinedButton(
+                key: const Key('switch-discard-button'),
+                onPressed: state.isBusy
+                    ? null
+                    : () {
+                        workflow.discardAndSwitchSource();
+                      },
+                child: const Text('Discard'),
+              ),
+              TextButton(
+                key: const Key('switch-cancel-button'),
+                onPressed: state.isBusy
+                    ? null
+                    : () {
+                        workflow.cancelPendingSourceSwitch();
+                      },
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
         ],
       ),

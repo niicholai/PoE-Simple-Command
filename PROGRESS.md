@@ -372,3 +372,21 @@
 - P01 passed review on `b9df717`. The substituted-candidate rejection and non-default skill group apply and undo regressions both passed.
 - Formatting, Flutter analysis, nine focused tests, all 80 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. A separate workflow check previewed, applied, and undid the pinned Essence Drain swap with the PoB2 calculator.
 - [P02](docs/implementation/02-planner.md#p02-add-source-switching-with-dirty-state-protection) is ready for the owner's approval. See the [P01 sign-off](docs/implementation/P01-apply-undo.md#lead-engineer-sign-off).
+
+## P02 - Add source switching with dirty-state protection
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Add source selection for the working plan, enable only implemented import routes with explanations for unavailable choices, and route source switches through Save, Discard, or Cancel when the active plan has unsaved edits. Verify clean and dirty switches through the UI, preservation on Cancel/failed save/failed import, and reopenable prior plans after successful save and switch.
+- Actual work:
+  - `app/lib/src/planner/mvp_workflow.dart`: added `PlannerSourceOption` (`characterSnapshot` enabled; `newPassiveTree` deferred to P09; `guideFile` deferred to P05) with labels/unavailable reasons, `cleanWorkingRevisionId`/`hasUnsavedEdits`, `pendingSourceSwitch`, `requestSourceSwitch`, `cancelPendingSourceSwitch`, `discardAndSwitchSource`, `saveAndSwitchSource`, and `sourceUnavailable` errors. Clean switches proceed directly; dirty switches wait for Save/Discard/Cancel. Discard does not drop the active plan until a replacement import succeeds; failed save/import and cancelled pickers preserve source, working revision, history, and edits. Save before switch updates the current save under its stable ID/name when the name matches, otherwise creates a new named save.
+  - `app/lib/src/save/planner_save_repository.dart`: added `updateExisting` using the atomic write path so updating a current named save preserves the last readable save on failure.
+  - `app/lib/src/ui/psc_mvp_screen.dart`: added the `Plan source` panel with source selector, disabled unavailable options with explicit reasons, clean/dirty indicator, and the `Unsaved changes` prompt with Save, Discard, Cancel and a prefilled plan-name field; added the `source-error` banner.
+  - Updated `app/README.md` and added `docs/implementation/P02-source-switching.md`.
+  - Added tests `app/test/planner/mvp_source_switch_test.dart` (8 workflow cases) and `app/test/mvp_source_switch_screen_test.dart` (6 widget cases).
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P02 tests (workflow + widget) -> 14 passed: clean/dirty switches, unavailable source explanations, Cancel preservation, Discard failed/successful import, failed save (write failure and empty name) preservation, successful save/update with reopenable prior plan, successful update before failed import, and UI clean/dirty flows.
+  - Full `flutter test` without runtime env -> 84 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 94 passed.
+  - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+- Fixes and reasons: None. Guide/new-plan routes remain disabled with explanations until P05/P09; dirty state tracks working revisions relative to the last imported/saved clean revision and does not include uncommitted preview selections.
