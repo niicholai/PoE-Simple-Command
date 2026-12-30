@@ -162,6 +162,7 @@ final class SupportReplacementPreview {
     required this.edit,
     required this.targetRevisionId,
     required this.candidateRevision,
+    required this.baselineRequest,
     required this.baselineReply,
     required this.candidateReply,
     required Map<MetricKey, MetricDelta> metrics,
@@ -172,6 +173,7 @@ final class SupportReplacementPreview {
   final ReplaceSupportEdit edit;
   final RevisionId targetRevisionId;
   final PlannerRevision candidateRevision;
+  final CalculatorRequest baselineRequest;
   final CalculatorReply baselineReply;
   final CalculatorReply candidateReply;
   final Map<MetricKey, MetricDelta> metrics;
@@ -364,6 +366,7 @@ final class PlannerPreviewService {
       edit: edit,
       targetRevisionId: target.id,
       candidateRevision: candidateRevision,
+      baselineRequest: baselineRequest,
       baselineReply: baselineReply,
       candidateReply: candidateReply,
       metrics: metrics,

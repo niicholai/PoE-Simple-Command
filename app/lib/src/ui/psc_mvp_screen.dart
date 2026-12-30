@@ -97,10 +97,12 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                 else ...<Widget>[
                   _SourcePanel(state: state),
                   const SizedBox(height: 16),
+                  _EditHistoryPanel(state: state, workflow: _workflow),
+                  const SizedBox(height: 16),
                   _ReplacementPanel(state: state, workflow: _workflow),
                   if (state.preview != null) ...<Widget>[
                     const SizedBox(height: 16),
-                    _PreviewPanel(state: state),
+                    _PreviewPanel(state: state, workflow: _workflow),
                   ],
                 ],
               ],
@@ -226,6 +228,7 @@ class _ErrorBanner extends StatelessWidget {
       MvpWorkflowErrorKind.calculationFailed => 'calculation-error',
       MvpWorkflowErrorKind.saveFailed => 'save-error',
       MvpWorkflowErrorKind.loadFailed => 'load-error',
+      MvpWorkflowErrorKind.editFailed => 'edit-error',
     };
     return Container(
       key: Key(key),
@@ -494,6 +497,68 @@ class _SourcePanel extends StatelessWidget {
   }
 }
 
+class _EditHistoryPanel extends StatelessWidget {
+  const _EditHistoryPanel({required this.state, required this.workflow});
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final history = state.history;
+    final nextUndo = history.nextUndo;
+    return _Panel(
+      key: const Key('edit-history-panel'),
+      title: 'Working changes',
+      children: <Widget>[
+        const Text(
+          'Each applied edit creates one working revision and one chronological '
+          'undo step. The imported reference is preserved.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            OutlinedButton.icon(
+              key: const Key('undo-edit-button'),
+              onPressed: state.isBusy || !history.canUndo
+                  ? null
+                  : () {
+                      workflow.undoLastEdit();
+                    },
+              icon: const Icon(Icons.undo),
+              label: Text(
+                nextUndo == null ? 'Undo last edit' : 'Undo: ${nextUndo.label}',
+              ),
+            ),
+            Text(
+              history.isEmpty
+                  ? 'No applied edits'
+                  : '${history.length} applied '
+                        '${history.length == 1 ? 'edit' : 'edits'}',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        if (history.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 8),
+          for (var index = 0; index < history.entries.length; index += 1)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '${index + 1}. ${history.entries[index].label} '
+                '(${history.entries[index].appliedRevisionId.value})',
+                style: const TextStyle(fontSize: 12, color: pscSecondary),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
 class _ReplacementPanel extends StatelessWidget {
   const _ReplacementPanel({required this.state, required this.workflow});
 
@@ -641,9 +706,10 @@ class _LabeledDropdown extends StatelessWidget {
 }
 
 class _PreviewPanel extends StatelessWidget {
-  const _PreviewPanel({required this.state});
+  const _PreviewPanel({required this.state, required this.workflow});
 
   final MvpWorkflowState state;
+  final MvpWorkflow workflow;
 
   @override
   Widget build(BuildContext context) {
@@ -703,6 +769,28 @@ class _PreviewPanel extends StatelessWidget {
           'Values are shown to up to three decimal places. Hit DPS matches '
           'the PoB2 desktop damage display for this fixture.',
           style: TextStyle(fontSize: 12, color: pscSecondary),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            FilledButton.icon(
+              key: const Key('apply-edit-button'),
+              onPressed: state.isBusy
+                  ? null
+                  : () {
+                      workflow.applyPreviewedEdit();
+                    },
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('Apply replacement'),
+            ),
+            const Text(
+              'Applying creates one working revision and one undo step.',
+              style: TextStyle(fontSize: 12, color: pscSecondary),
+            ),
+          ],
         ),
         if (preview.warnings.isNotEmpty) ...<Widget>[
           const SizedBox(height: 12),

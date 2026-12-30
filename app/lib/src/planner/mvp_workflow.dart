@@ -5,6 +5,7 @@ import '../save/planner_save_repository.dart';
 import '../save/save_exceptions.dart';
 import '../save/save_models.dart';
 import 'pob2_xml_importer.dart';
+import 'planner_commands.dart';
 import 'planner_state.dart';
 import 'support_replacement_preview.dart';
 
@@ -17,6 +18,7 @@ enum MvpWorkflowErrorKind {
   calculationFailed,
   saveFailed,
   loadFailed,
+  editFailed,
 }
 
 final class MvpWorkflowError {
@@ -60,6 +62,7 @@ final class MvpWorkflowState {
     this.error,
     this.savedPlans = const <SavedPlanSummary>[],
     this.currentSave,
+    this.history = const PlannerEditHistory(),
   });
 
   final PlannerState? plan;
@@ -73,6 +76,7 @@ final class MvpWorkflowState {
   final MvpWorkflowError? error;
   final List<SavedPlanSummary> savedPlans;
   final SavedPlanSummary? currentSave;
+  final PlannerEditHistory history;
 
   bool get isBusy => phase != MvpWorkflowPhase.idle;
 
@@ -114,6 +118,7 @@ final class MvpWorkflowState {
     Object? error = _unset,
     Object? savedPlans = _unset,
     Object? currentSave = _unset,
+    Object? history = _unset,
   }) {
     return MvpWorkflowState(
       plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
@@ -149,6 +154,9 @@ final class MvpWorkflowState {
       currentSave: identical(currentSave, _unset)
           ? this.currentSave
           : currentSave as SavedPlanSummary?,
+      history: identical(history, _unset)
+          ? this.history
+          : history as PlannerEditHistory,
     );
   }
 }
@@ -193,6 +201,8 @@ final class MvpWorkflow {
   MvpWorkflowState get state => _state;
 
   bool get supportsSaving => saveRepository != null;
+
+  bool get canUndoEdit => _state.history.canUndo;
 
   void addListener(void Function() listener) {
     _listeners.add(listener);
@@ -512,6 +522,135 @@ final class MvpWorkflow {
     _notify();
   }
 
+  void applyPreviewedEdit() {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    final preview = state.preview;
+    if (plan == null || preview == null) {
+      _setEditFailure(
+        'Apply failed',
+        'Preview a replacement before applying an edit.',
+      );
+      _notify();
+      return;
+    }
+    try {
+      final group = plan.working.snapshot.findSkillGroup(
+        plan.selectedSkillGroupId,
+      );
+      final replacedName = _supportDisplayName(
+        group?.supports ?? const <SkillGemSnapshot>[],
+        preview.edit.replacedSupportId,
+      );
+      final command = PlannerCommand.fromSupportReplacementPreview(
+        preview: preview,
+        label:
+            'Replace $replacedName with '
+            '${preview.edit.replacement.displayName}',
+      );
+      final workspace = PlannerWorkspace(
+        state: plan,
+        history: state.history,
+      ).applyCommand(command);
+      final choices = _buildChoices(workspace.state);
+      _state = state.copyWith(
+        plan: workspace.state,
+        history: workspace.history,
+        targetChoices: choices.targets,
+        selectedTargetSupportId: choices.selectedTargetId,
+        replacementChoices: choices.replacements,
+        selectedReplacementGemId: choices.selectedReplacementGemId,
+        preview: null,
+        error: null,
+      );
+    } on PlannerEditException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: error.message,
+        ),
+      );
+    } on Pob2ImportException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: error.message,
+        ),
+      );
+    } catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  void undoLastEdit() {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    if (plan == null) {
+      _setEditFailure('Undo failed', 'Open or reopen a plan before undoing.');
+      _notify();
+      return;
+    }
+    try {
+      final workspace = PlannerWorkspace(
+        state: plan,
+        history: state.history,
+      ).undo();
+      final choices = _buildChoices(workspace.state);
+      _state = state.copyWith(
+        plan: workspace.state,
+        history: workspace.history,
+        targetChoices: choices.targets,
+        selectedTargetSupportId: choices.selectedTargetId,
+        replacementChoices: choices.replacements,
+        selectedReplacementGemId: choices.selectedReplacementGemId,
+        preview: null,
+        error: null,
+      );
+    } on PlannerEditException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Undo failed',
+          message: error.message,
+        ),
+      );
+    } catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Undo failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  void _setEditFailure(String title, String message) {
+    _state = _state.copyWith(
+      error: MvpWorkflowError(
+        kind: MvpWorkflowErrorKind.editFailed,
+        title: title,
+        message: message,
+      ),
+    );
+  }
+
   _BuiltChoices _buildChoices(PlannerState plan) {
     final snapshot = plan.working.snapshot;
     final group = snapshot.findSkillGroup(plan.selectedSkillGroupId);
@@ -618,6 +757,15 @@ final class _BuiltChoices {
   final String? selectedReplacementGemId;
 }
 
+String _supportDisplayName(List<SkillGemSnapshot> supports, GemId id) {
+  for (final support in supports) {
+    if (support.id == id) {
+      return support.displayName;
+    }
+  }
+  return id.value;
+}
+
 String _describeError(Object error) {
   if (error is PlannerPreviewException) {
     return error.message;
@@ -635,6 +783,9 @@ String _describeError(Object error) {
     return error.message;
   }
   if (error is SaveException) {
+    return error.message;
+  }
+  if (error is PlannerEditException) {
     return error.message;
   }
   return error.toString();

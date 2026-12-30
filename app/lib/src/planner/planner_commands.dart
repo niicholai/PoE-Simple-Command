@@ -1,0 +1,222 @@
+import '../calculator/calculator_contract.dart';
+import 'planner_state.dart';
+import 'support_replacement_preview.dart';
+
+class PlannerEditException implements Exception {
+  const PlannerEditException(this.message, {this.cause});
+
+  final String message;
+  final Object? cause;
+
+  @override
+  String toString() => '$runtimeType: $message';
+}
+
+final class PlannerCommandValidationException extends PlannerEditException {
+  const PlannerCommandValidationException(super.message, {super.cause});
+}
+
+final class StalePlannerCommandException extends PlannerEditException {
+  const StalePlannerCommandException(super.message, {super.cause});
+}
+
+final class PlannerUndoException extends PlannerEditException {
+  const PlannerUndoException(super.message, {super.cause});
+}
+
+final class PlannerCommand {
+  PlannerCommand({
+    required this.label,
+    required this.targetRevisionId,
+    required this.candidateRevision,
+    required this.reviewedRequest,
+  }) {
+    if (label.trim().isEmpty) {
+      throw const PlannerCommandValidationException(
+        'Command label must not be empty.',
+      );
+    }
+    if (reviewedRequest.buildRevision != targetRevisionId.value) {
+      throw const PlannerCommandValidationException(
+        'Reviewed request buildRevision must match the target revision.',
+      );
+    }
+    if (candidateRevision.parentId != targetRevisionId) {
+      throw const PlannerCommandValidationException(
+        'Candidate revision must derive from the reviewed target revision.',
+      );
+    }
+  }
+
+  factory PlannerCommand.fromSupportReplacementPreview({
+    required SupportReplacementPreview preview,
+    required String label,
+  }) {
+    return PlannerCommand(
+      label: label,
+      targetRevisionId: preview.targetRevisionId,
+      candidateRevision: preview.candidateRevision,
+      reviewedRequest: preview.baselineRequest,
+    );
+  }
+
+  final String label;
+  final RevisionId targetRevisionId;
+  final PlannerRevision candidateRevision;
+  final CalculatorRequest reviewedRequest;
+}
+
+final class PlannerHistoryEntry {
+  const PlannerHistoryEntry({
+    required this.command,
+    required this.previousWorking,
+  });
+
+  final PlannerCommand command;
+  final PlannerRevision previousWorking;
+
+  RevisionId get appliedRevisionId => command.candidateRevision.id;
+  String get label => command.label;
+}
+
+final class PlannerEditHistory {
+  const PlannerEditHistory({this.entries = const <PlannerHistoryEntry>[]});
+
+  final List<PlannerHistoryEntry> entries;
+
+  bool get isNotEmpty => entries.isNotEmpty;
+  bool get isEmpty => entries.isEmpty;
+  bool get canUndo => entries.isNotEmpty;
+  int get length => entries.length;
+
+  PlannerHistoryEntry? get nextUndo {
+    if (entries.isEmpty) {
+      return null;
+    }
+    return entries.last;
+  }
+
+  PlannerEditHistory push(PlannerHistoryEntry entry) {
+    return PlannerEditHistory(
+      entries: List<PlannerHistoryEntry>.unmodifiable(<PlannerHistoryEntry>[
+        ...entries,
+        entry,
+      ]),
+    );
+  }
+
+  PlannerEditHistory pop() {
+    if (entries.isEmpty) {
+      throw const PlannerUndoException('No applied edit is available to undo.');
+    }
+    return PlannerEditHistory(
+      entries: List<PlannerHistoryEntry>.unmodifiable(
+        entries.sublist(0, entries.length - 1),
+      ),
+    );
+  }
+}
+
+final class PlannerWorkspace {
+  const PlannerWorkspace({
+    required this.state,
+    this.history = const PlannerEditHistory(),
+  });
+
+  final PlannerState state;
+  final PlannerEditHistory history;
+
+  bool get canUndo => history.canUndo;
+
+  PlannerWorkspace applyCommand(PlannerCommand command) {
+    _validateCommand(command);
+    final entry = PlannerHistoryEntry(
+      command: command,
+      previousWorking: state.working,
+    );
+    return PlannerWorkspace(
+      state: state.withWorkingRevision(command.candidateRevision),
+      history: history.push(entry),
+    );
+  }
+
+  PlannerWorkspace undo() {
+    final entry = history.nextUndo;
+    if (entry == null) {
+      throw const PlannerUndoException('No applied edit is available to undo.');
+    }
+    if (state.working.id != entry.appliedRevisionId) {
+      throw PlannerUndoException(
+        'The current working revision "${state.working.id.value}" does not '
+        'match the last applied edit "${entry.appliedRevisionId.value}".',
+      );
+    }
+    return PlannerWorkspace(
+      state: state.withWorkingRevision(entry.previousWorking),
+      history: history.pop(),
+    );
+  }
+
+  void _validateCommand(PlannerCommand command) {
+    final working = state.working;
+    if (command.targetRevisionId != working.id) {
+      throw StalePlannerCommandException(
+        'The reviewed revision "${command.targetRevisionId.value}" is not '
+        'the current working revision "${working.id.value}". Re-preview '
+        'before applying.',
+      );
+    }
+    if (command.reviewedRequest.buildRevision != working.id.value) {
+      throw const StalePlannerCommandException(
+        'The reviewed calculation request targets a different revision.',
+      );
+    }
+    if (command.reviewedRequest.input.format != working.input.format ||
+        command.reviewedRequest.input.xml != working.input.xml) {
+      throw const StalePlannerCommandException(
+        'The reviewed build input no longer matches the current working '
+        'revision. Re-preview before applying.',
+      );
+    }
+    final selectedGroup = working.snapshot.findSkillGroup(
+      state.selectedSkillGroupId,
+    );
+    if (selectedGroup == null) {
+      throw PlannerCommandValidationException(
+        'Selected skill group "${state.selectedSkillGroupId.value}" is not '
+        'available in working revision "${working.id.value}".',
+      );
+    }
+    if (command.reviewedRequest.skillGroup.index != selectedGroup.index) {
+      throw const StalePlannerCommandException(
+        'The reviewed skill group no longer matches the selected comparison '
+        'skill group. Re-preview before applying.',
+      );
+    }
+    if (command.reviewedRequest.scenario.enemyPreset !=
+            state.scenario.enemyPreset ||
+        command.reviewedRequest.scenario.areaLevel !=
+            state.scenario.areaLevel) {
+      throw const StalePlannerCommandException(
+        'The reviewed scenario no longer matches the current scenario. '
+        'Re-preview before applying.',
+      );
+    }
+    if (command.reviewedRequest.engine.version != state.engine.version) {
+      throw const StalePlannerCommandException(
+        'The reviewed engine version no longer matches the current engine.',
+      );
+    }
+    if (command.reviewedRequest.gameData.version != state.gameData.version) {
+      throw const StalePlannerCommandException(
+        'The reviewed game-data version no longer matches the current '
+        'game data.',
+      );
+    }
+    if (command.candidateRevision.id == working.id) {
+      throw const PlannerCommandValidationException(
+        'Candidate revision ID must differ from the current working revision.',
+      );
+    }
+  }
+}

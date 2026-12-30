@@ -1,0 +1,271 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:psc/calculator.dart';
+import 'package:psc/planner.dart';
+
+const String _fixturePath = 'test/fixtures/pob2_apply_undo_fixture.xml';
+final GemId _persistenceId = GemId('Metadata/Items/Gems/SupportGemPersistence');
+final GemId _swiftId = GemId('Metadata/Items/Gem/SupportGemSwiftAffliction');
+
+class _StubEngine implements CalculatorEngine {
+  final List<CalculatorRequest> requests = <CalculatorRequest>[];
+
+  @override
+  Future<CalculatorReply> evaluate(CalculatorRequest request) async {
+    requests.add(request);
+    final baseline = request.requestId.endsWith('-baseline');
+    return CalculatorReply(
+      requestId: request.requestId,
+      buildRevision: request.buildRevision,
+      engine: request.engine,
+      gameData: request.gameData,
+      skillGroup: request.skillGroup,
+      scenario: request.scenario,
+      metrics: <MetricKey, MetricResult>{
+        MetricKey.totalDps: MetricResult.measured(
+          unit: MetricUnit.dps,
+          value: baseline ? 56.84375 : 42.0,
+        ),
+        MetricKey.manaCost: MetricResult.measured(
+          unit: MetricUnit.mana,
+          value: baseline ? 12.0 : 11.0,
+        ),
+      },
+    );
+  }
+}
+
+PlannerState _fixtureState() {
+  final imported = const Pob2XmlImporter().importFile(
+    _fixturePath,
+    sourceIdentifier: 'p01-apply-undo-fixture',
+    importedAt: DateTime.utc(2026, 12, 30, 16),
+  );
+  return PlannerState.fromReference(
+    reference: imported.reference,
+    workingId: RevisionId('working-1'),
+    selectedSkillGroupId: imported.selectedSkillGroupId!,
+    scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+    engine: EngineVersion('0.28.1'),
+    gameData: GameDataVersion('1_0'),
+  );
+}
+
+SupportGemTemplate _template(PlannerState state, String gemId) {
+  for (final group in state.working.snapshot.skillGroups) {
+    for (final support in group.supports) {
+      if (support.gemId == gemId) {
+        return SupportGemTemplate.fromSnapshot(support);
+      }
+    }
+  }
+  throw StateError('Support gem $gemId not found in fixture.');
+}
+
+void main() {
+  group('planner apply and undo commands', () {
+    test('applies the W07 support replacement, applies a second edit, and undoes both in order', () async {
+      final engine = _StubEngine();
+      final initialState = _fixtureState();
+      final referenceXml = initialState.reference.revision.input.xml;
+      final originalXml = initialState.working.input.xml;
+      final originalWorking = initialState.working;
+      final selectedGroupId = initialState.selectedSkillGroupId;
+      final previewService = PlannerPreviewService(engine: engine);
+
+      final firstPreview = await previewService.previewSupportReplacement(
+        state: initialState,
+        edit: ReplaceSupportEdit(
+          skillGroupId: selectedGroupId,
+          replacedSupportId: _persistenceId,
+          replacement: _template(
+            initialState,
+            'Metadata/Items/Gems/SupportGemScattershot',
+          ),
+        ),
+        candidateRevisionId: RevisionId('candidate-first'),
+        requestIdPrefix: 'p01-first',
+      );
+      final firstCommand = PlannerCommand.fromSupportReplacementPreview(
+        preview: firstPreview,
+        label: 'Replace Prolonged Duration I with Multishot I',
+      );
+
+      final initialWorkspace = PlannerWorkspace(state: initialState);
+      final afterFirst = initialWorkspace.applyCommand(firstCommand);
+
+      expect(initialWorkspace.state.working.id, RevisionId('working-1'));
+      expect(initialWorkspace.history.isEmpty, isTrue);
+      expect(afterFirst.state.working.id, RevisionId('candidate-first'));
+      expect(afterFirst.state.working.parentId, RevisionId('working-1'));
+      expect(
+        afterFirst.state.working.input.xml,
+        firstPreview.candidateRevision.input.xml,
+      );
+      expect(afterFirst.state.reference.revision.input.xml, referenceXml);
+      expect(afterFirst.history.length, 1);
+      expect(
+        afterFirst.history.entries.first.label,
+        'Replace Prolonged Duration I with Multishot I',
+      );
+      expect(
+        afterFirst.state.working.snapshot
+            .findSkillGroup(selectedGroupId)!
+            .supports
+            .map((gem) => gem.displayName)
+            .toList(),
+        ['Multishot I', 'Swift Affliction I'],
+      );
+
+      final secondPreview = await previewService.previewSupportReplacement(
+        state: afterFirst.state,
+        edit: ReplaceSupportEdit(
+          skillGroupId: selectedGroupId,
+          replacedSupportId: _swiftId,
+          replacement: _template(
+            initialState,
+            'Metadata/Items/Gems/SupportGemMagnifiedEffect',
+          ),
+        ),
+        candidateRevisionId: RevisionId('candidate-second'),
+        requestIdPrefix: 'p01-second',
+      );
+      final secondCommand = PlannerCommand.fromSupportReplacementPreview(
+        preview: secondPreview,
+        label: 'Replace Swift Affliction I with Magnified Area I',
+      );
+      final afterSecond = afterFirst.applyCommand(secondCommand);
+
+      expect(afterSecond.state.working.id, RevisionId('candidate-second'));
+      expect(afterSecond.state.working.parentId, RevisionId('candidate-first'));
+      expect(afterSecond.history.length, 2);
+      expect(afterSecond.history.entries.map((entry) => entry.label).toList(), [
+        'Replace Prolonged Duration I with Multishot I',
+        'Replace Swift Affliction I with Magnified Area I',
+      ]);
+      expect(afterSecond.state.reference.revision.input.xml, referenceXml);
+      expect(
+        afterSecond.state.working.snapshot
+            .findSkillGroup(selectedGroupId)!
+            .supports
+            .map((gem) => gem.displayName)
+            .toList(),
+        ['Multishot I', 'Magnified Area I'],
+      );
+
+      final undoSecond = afterSecond.undo();
+      expect(undoSecond.state.working.id, RevisionId('candidate-first'));
+      expect(
+        undoSecond.state.working.input.xml,
+        firstPreview.candidateRevision.input.xml,
+      );
+      expect(undoSecond.history.entries.map((entry) => entry.label).toList(), [
+        'Replace Prolonged Duration I with Multishot I',
+      ]);
+      expect(
+        undoSecond.state.working.snapshot
+            .findSkillGroup(selectedGroupId)!
+            .supports
+            .map((gem) => gem.displayName)
+            .toList(),
+        ['Multishot I', 'Swift Affliction I'],
+      );
+      expect(undoSecond.state.reference.revision.input.xml, referenceXml);
+
+      final undoFirst = undoSecond.undo();
+      expect(undoFirst.state.working.id, originalWorking.id);
+      expect(undoFirst.state.working.input.xml, originalXml);
+      expect(undoFirst.state.working.parentId, RevisionId('reference-1'));
+      expect(
+        undoFirst.state.working.snapshot
+            .findSkillGroup(selectedGroupId)!
+            .supports
+            .map((gem) => gem.displayName)
+            .toList(),
+        ['Prolonged Duration I', 'Swift Affliction I'],
+      );
+      expect(undoFirst.history.isEmpty, isTrue);
+      expect(undoFirst.state.reference.revision.input.xml, referenceXml);
+      expect(engine.requests, hasLength(4));
+      expect(() => undoFirst.undo(), throwsA(isA<PlannerUndoException>()));
+    });
+
+    test('rejects stale reviewed revisions and changed calculation input without changing history', () async {
+      final engine = _StubEngine();
+      final initialState = _fixtureState();
+      final selectedGroupId = initialState.selectedSkillGroupId;
+      final previewService = PlannerPreviewService(engine: engine);
+      final preview = await previewService.previewSupportReplacement(
+        state: initialState,
+        edit: ReplaceSupportEdit(
+          skillGroupId: selectedGroupId,
+          replacedSupportId: _persistenceId,
+          replacement: _template(
+            initialState,
+            'Metadata/Items/Gems/SupportGemScattershot',
+          ),
+        ),
+        requestIdPrefix: 'p01-stale-first',
+      );
+      final command = PlannerCommand.fromSupportReplacementPreview(
+        preview: preview,
+        label: 'Replace Prolonged Duration I with Multishot I',
+      );
+      final afterFirst = PlannerWorkspace(state: initialState)
+          .applyCommand(command);
+      final referenceXml = initialState.reference.revision.input.xml;
+      final workingXml = afterFirst.state.working.input.xml;
+
+      expect(
+        () => afterFirst.applyCommand(command),
+        throwsA(isA<StalePlannerCommandException>()),
+      );
+      expect(afterFirst.history.length, 1);
+      expect(afterFirst.state.working.id, preview.candidateRevision.id);
+      expect(afterFirst.state.working.input.xml, workingXml);
+      expect(afterFirst.state.reference.revision.input.xml, referenceXml);
+
+      final secondPreview = await previewService.previewSupportReplacement(
+        state: afterFirst.state,
+        edit: ReplaceSupportEdit(
+          skillGroupId: selectedGroupId,
+          replacedSupportId: _swiftId,
+          replacement: _template(
+            initialState,
+            'Metadata/Items/Gems/SupportGemMagnifiedEffect',
+          ),
+        ),
+        candidateRevisionId: RevisionId('candidate-second'),
+        requestIdPrefix: 'p01-stale-second',
+      );
+      final secondCommand = PlannerCommand.fromSupportReplacementPreview(
+        preview: secondPreview,
+        label: 'Replace Swift Affliction I with Magnified Area I',
+      );
+      final changedScenarioState = PlannerState(
+        reference: afterFirst.state.reference,
+        working: afterFirst.state.working,
+        selectedSkillGroupId: afterFirst.state.selectedSkillGroupId,
+        scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 83),
+        engine: afterFirst.state.engine,
+        gameData: afterFirst.state.gameData,
+      );
+      final changedWorkspace = PlannerWorkspace(
+        state: changedScenarioState,
+        history: afterFirst.history,
+      );
+
+      expect(
+        () => changedWorkspace.applyCommand(secondCommand),
+        throwsA(isA<StalePlannerCommandException>()),
+      );
+      expect(changedWorkspace.history.length, 1);
+      expect(
+        changedWorkspace.history.nextUndo?.label,
+        afterFirst.history.nextUndo?.label,
+      );
+      expect(changedWorkspace.state.working.id, afterFirst.state.working.id);
+      expect(changedWorkspace.state.working.input.xml, workingXml);
+      expect(changedWorkspace.state.reference.revision.input.xml, referenceXml);
+    });
+  });
+}

@@ -303,3 +303,22 @@
 - W10 passed review on commit `07d7c17`. Phase 1 is signed off.
 - Independently confirmed the fixture hash, desktop rounding, saved context, reproduced preview, and malformed-import recovery from the local artifacts. Formatting, Flutter analysis, all 71 tests with PoB2 enabled, and the Windows release build passed on rerun.
 - The [W10 verification record](docs/implementation/W10-mvp-verification.md#lead-engineer-review) records the decision. P01, Add shared apply and undo, is ready for the owner's approval.
+
+## P01 - Add shared apply and undo
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Add the shared domain apply/undo path so a reviewed candidate becomes one working revision only after planner validation, with one chronological undo history scoped to the working plan. Reject stale commits when the reviewed revision or applicable calculation input changes, preserve the reference, and wire Apply and Undo controls into the first screen. Verify the W07 support replacement, a second edit through the domain command, ordered undo, stale rejection with unchanged history, and reference preservation.
+- Actual work:
+  - Added `app/lib/src/planner/planner_commands.dart` (exported from `app/lib/planner.dart`) with `PlannerCommand`/`PlannerCommand.fromSupportReplacementPreview`, `PlannerWorkspace`, `PlannerEditHistory`, `PlannerHistoryEntry`, and typed command/stale/undo exceptions. `PlannerWorkspace.applyCommand` validates the reviewed target revision, input format/XML, selected skill group index, scenario, engine, and game data, then creates one working revision and one history entry; `undo` restores the previous working revision in chronological order.
+  - Extended `SupportReplacementPreview` with the reviewed `baselineRequest`; preview evaluation remains read-only and free of commits.
+  - Extended `MvpWorkflow` with `history`, `applyPreviewedEdit`, `undoLastEdit`, `canUndoEdit`, and `editFailed` error handling that preserves the plan, preview, and history on failure. Import/reopen resets history; save preserves the applied working revision.
+  - Added the first-screen `Apply replacement` control in the preview panel and the `Working changes` panel with chronological applied entries and an `Undo` control, plus an `edit-error` banner. Updated `app/README.md` and added `docs/implementation/P01-apply-undo.md`.
+  - Added fixture `app/test/fixtures/pob2_apply_undo_fixture.xml` and tests `app/test/planner/planner_apply_undo_test.dart`, `app/test/planner/mvp_apply_undo_workflow_test.dart`, and `app/test/mvp_apply_undo_screen_test.dart`.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P01 tests (domain apply/undo/stale, workflow apply/undo/save, first-screen widget) -> 6 passed.
+  - Full `flutter test` without runtime env -> 67 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 77 passed.
+  - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+  - Domain verification applied the W07 Prolonged Duration I -> Multishot I preview, applied a second edit (Swift Affliction I -> Magnified Area I) through `PlannerCommand`, and undid both in order; the imported reference and original working XML were restored. A repeated/stale reviewed revision and a changed-scenario calculation input were rejected with `StalePlannerCommandException`, leaving history and working state unchanged. The widget test drove Apply and Undo controls through the first screen.
+- Fixes and reasons: None. Undo history is in-memory and scoped to the working plan; redo, dirty-state source switching, and other edit types remain later packets.
