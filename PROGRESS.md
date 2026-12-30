@@ -454,3 +454,8 @@
   - Full `flutter test` without runtime env -> 104 passed, 10 skipped.
   - Equivalent XML/share-code tests compare the full snapshot description, reference XML, baseline/candidate calculator requests, and stub baseline/candidate replies; invalid/oversized preservation and dirty Cancel/Discard are covered.
 - Fixes and reasons: Fixed the draft `GZipDecoder` compile error by using `dart:io`'s `gzip.decoder`; the draft otherwise compiled after wiring. Matching share-code fixture derived from the existing synthetic workflow XML fixture because no personal/real share code was present in the workspace.
+
+### 2026-12-30 follow-up. P03 lead engineer review
+
+- Reviewed `74a1d7e`. Formatting, Flutter analysis, all 11 focused share-code tests, all 114 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. The pinned W02 XML and its share-code encoding produced the same baseline on PoB2 0.28.1.
+- P03 needs two corrections before P04. A truncated compressed code replaced the active plan, and an invalid retry left an earlier valid code queued behind the dirty-state prompt. See the [P03 review](docs/implementation/P03-share-code-import.md#lead-engineer-review) for reproductions and required regressions.
