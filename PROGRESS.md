@@ -322,3 +322,8 @@
   - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
   - Domain verification applied the W07 Prolonged Duration I -> Multishot I preview, applied a second edit (Swift Affliction I -> Magnified Area I) through `PlannerCommand`, and undid both in order; the imported reference and original working XML were restored. A repeated/stale reviewed revision and a changed-scenario calculation input were rejected with `StalePlannerCommandException`, leaving history and working state unchanged. The widget test drove Apply and Undo controls through the first screen.
 - Fixes and reasons: None. Undo history is in-memory and scoped to the working plan; redo, dirty-state source switching, and other edit types remain later packets.
+
+### 2026-12-30 follow-up. P01 lead engineer review
+
+- Reviewed `f9bf552`. Formatting, Flutter analysis, all 77 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
+- P01 needs two corrections before P02. The shared command accepted a substituted candidate that had never been evaluated, and a genuine preview applied across separate imports with identical calculator inputs. The [P01 review](docs/implementation/P01-apply-undo.md#lead-engineer-review) records the probes and required regressions.

@@ -44,3 +44,12 @@ This packet adds the shared domain apply/undo path. A reviewed candidate becomes
 - Undo history is in memory, scoped to the current working plan, and is reset on import/reopen; persisting history across app restarts is not part of this packet.
 - No redo action, dirty-state/source-switch protection, or additional edit types are added here; later packets route their reviewed candidates through the same command/workspace path.
 - Stale validation covers the reviewed revision, input XML, skill group index, scenario, engine, and game data; later edit types may add their own domain validation before command creation.
+
+## Lead engineer review
+
+P01 commit `f9bf552` needs two corrections before P02. Formatting, Flutter analysis, all 77 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. Two additional domain probes reproduced the issues below.
+
+1. **Bind apply to the evaluated candidate.** The [shared command](../../app/lib/src/planner/planner_commands.dart) checks the baseline request and candidate parent. It accepted a genuine baseline request paired with a replacement candidate that reused the preview's ID and contained malformed XML and an empty snapshot. Apply wrote a history entry, and the next calculator request failed because the selected skill group was missing. Require the shared command path to commit the same candidate and calculation context that were evaluated and reviewed. Validate candidate state before adding it to history. Cover a substituted candidate with the same ID and assert that rejection preserves the working revision, reference, and history.
+2. **Scope the review to its originating plan.** A genuine support preview from plan A applied successfully to a second import of the same XML under a different source identifier. The initial working revision IDs and calculator inputs matched. Bind confirmation to the active plan instance so a source switch or reopen invalidates an outstanding review even when the calculator inputs match. Cover two independent imports with identical XML and revision IDs and assert that the second plan's state and history survive the rejection.
+
+Keep the existing first-screen apply/undo flow and two-edit reverse-order undo checks. Rerun the focused regressions and full pinned-runtime suite before returning P01 for review.
