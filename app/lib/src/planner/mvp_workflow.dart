@@ -89,6 +89,7 @@ final class MvpWorkflowState {
     this.history = const PlannerEditHistory(),
     this.cleanWorkingRevisionId,
     this.pendingSourceSwitch,
+    this.pendingReopenSaveId,
   });
 
   final PlannerState? plan;
@@ -105,8 +106,12 @@ final class MvpWorkflowState {
   final PlannerEditHistory history;
   final RevisionId? cleanWorkingRevisionId;
   final PlannerSourceOption? pendingSourceSwitch;
+  final SaveId? pendingReopenSaveId;
 
   bool get isBusy => phase != MvpWorkflowPhase.idle;
+
+  bool get hasPendingPlanChange =>
+      pendingSourceSwitch != null || pendingReopenSaveId != null;
 
   bool get hasUnsavedEdits {
     final currentPlan = plan;
@@ -157,6 +162,7 @@ final class MvpWorkflowState {
     Object? history = _unset,
     Object? cleanWorkingRevisionId = _unset,
     Object? pendingSourceSwitch = _unset,
+    Object? pendingReopenSaveId = _unset,
   }) {
     return MvpWorkflowState(
       plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
@@ -201,6 +207,9 @@ final class MvpWorkflowState {
       pendingSourceSwitch: identical(pendingSourceSwitch, _unset)
           ? this.pendingSourceSwitch
           : pendingSourceSwitch as PlannerSourceOption?,
+      pendingReopenSaveId: identical(pendingReopenSaveId, _unset)
+          ? this.pendingReopenSaveId
+          : pendingReopenSaveId as SaveId?,
     );
   }
 }
@@ -288,7 +297,11 @@ final class MvpWorkflow {
       return;
     }
     if (_state.plan != null && _state.hasUnsavedEdits) {
-      _state = _state.copyWith(pendingSourceSwitch: source, error: null);
+      _state = _state.copyWith(
+        pendingSourceSwitch: source,
+        pendingReopenSaveId: null,
+        error: null,
+      );
       _notify();
       return;
     }
@@ -296,10 +309,13 @@ final class MvpWorkflow {
   }
 
   void cancelPendingSourceSwitch() {
-    if (_state.isBusy || _state.pendingSourceSwitch == null) {
+    if (_state.isBusy || !_state.hasPendingPlanChange) {
       return;
     }
-    _state = _state.copyWith(pendingSourceSwitch: null);
+    _state = _state.copyWith(
+      pendingSourceSwitch: null,
+      pendingReopenSaveId: null,
+    );
     _notify();
   }
 
@@ -307,28 +323,39 @@ final class MvpWorkflow {
     if (_state.isBusy) {
       return;
     }
-    final target = _state.pendingSourceSwitch;
-    if (target == null) {
+    final pendingSource = _state.pendingSourceSwitch;
+    final pendingReopen = _state.pendingReopenSaveId;
+    if (pendingSource == null && pendingReopen == null) {
       return;
     }
-    _state = _state.copyWith(pendingSourceSwitch: null, error: null);
+    _state = _state.copyWith(
+      pendingSourceSwitch: null,
+      pendingReopenSaveId: null,
+      error: null,
+    );
     _notify();
-    await _performSourceSwitch(target);
+    if (pendingSource != null) {
+      await _performSourceSwitch(pendingSource);
+    } else if (pendingReopen != null) {
+      _performOpenSavedPlan(pendingReopen);
+    }
   }
 
   Future<void> saveAndSwitchSource(String name) async {
     if (_state.isBusy) {
       return;
     }
-    final target = _state.pendingSourceSwitch;
-    if (target == null) {
+    final state = _state;
+    final pendingSource = state.pendingSourceSwitch;
+    final pendingReopen = state.pendingReopenSaveId;
+    if (pendingSource == null && pendingReopen == null) {
       return;
     }
-    final state = _state;
     final plan = state.plan;
     if (plan == null) {
       _state = state.copyWith(
         pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -342,6 +369,7 @@ final class MvpWorkflow {
     if (repository == null) {
       _state = state.copyWith(
         pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -368,13 +396,19 @@ final class MvpWorkflow {
         currentSave: record.summary,
         cleanWorkingRevisionId: plan.working.id,
         pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: null,
       );
       _notify();
-      await _performSourceSwitch(target);
+      if (pendingSource != null) {
+        await _performSourceSwitch(pendingSource);
+      } else if (pendingReopen != null) {
+        _performOpenSavedPlan(pendingReopen);
+      }
     } on SaveException catch (error) {
       _state = state.copyWith(
         pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -385,6 +419,7 @@ final class MvpWorkflow {
     } catch (error) {
       _state = state.copyWith(
         pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -413,6 +448,7 @@ final class MvpWorkflow {
       phase: MvpWorkflowPhase.importing,
       error: null,
       pendingSourceSwitch: null,
+      pendingReopenSaveId: null,
     );
     _notify();
 
@@ -577,9 +613,24 @@ final class MvpWorkflow {
     if (_state.isBusy) {
       return;
     }
+    if (_state.plan != null && _state.hasUnsavedEdits) {
+      _state = _state.copyWith(
+        pendingReopenSaveId: id,
+        pendingSourceSwitch: null,
+        error: null,
+      );
+      _notify();
+      return;
+    }
+    _performOpenSavedPlan(id);
+  }
+
+  void _performOpenSavedPlan(SaveId id) {
     final repository = saveRepository;
     if (repository == null) {
       _state = _state.copyWith(
+        pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.loadFailed,
           title: 'Reopen failed',

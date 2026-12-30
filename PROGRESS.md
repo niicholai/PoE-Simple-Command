@@ -395,3 +395,20 @@
 
 - Reviewed `8b17b01`. Formatting, Flutter analysis, all 14 focused tests, all 94 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
 - P02 needs two corrections before P03. Reopen bypasses the dirty-state prompt, and an interrupted save update leaves the last readable version unavailable to the repository. See the [P02 review](docs/implementation/P02-source-switching.md#lead-engineer-review) for reproductions and required regressions.
+
+### 2026-12-30 follow-up - P02 review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Route Reopen on a dirty plan through the same Save/Discard/Cancel decision (including reopening the current save), preserving active state on Cancel or failed reopen and leaving edited work reopenable when Save precedes switching. Replace the backup-rename save commit with a replacement that keeps the previous JSON in place until the new save commits, recover readable backups if present, and add replacement-boundary and dirty-Reopen regressions.
+- Actual work:
+  - `app/lib/src/planner/mvp_workflow.dart`: added `pendingReopenSaveId`/`hasPendingPlanChange`; `openSavedPlan` now prompts when the active plan is dirty; Save/Discard/Cancel logic handles both source switches and reopens; failed save/reopen preserves active plan, history, and edits; Save updates the current save when the name matches or creates a new save, then reopens the target.
+  - `app/lib/src/save/planner_save_repository.dart`: `writePlannerSaveFileAtomically` now writes a flushed temp file and atomically renames it over the target (keeping the old target in place until commit), with an injectable `replaceFile` boundary hook and temp cleanup; removed the old backup-rename/delete behavior. `listSaves`/`open` recover readable `.json.bak-*` backups when the main save is missing or corrupt.
+  - `app/lib/src/ui/psc_mvp_screen.dart`: pending prompt handles reopen targets by name with the same Save/Discard/Cancel controls; save-name controller resets on active plan instance change and prefills current save names.
+  - Added regressions in `app/test/save/planner_save_repository_test.dart`, `app/test/planner/mvp_source_switch_test.dart`, and `app/test/mvp_source_switch_screen_test.dart`; updated `docs/implementation/P02-source-switching.md`.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P02/repository tests -> 27 passed, including replacement-boundary failure, backup recovery, dirty current-save reopen Cancel/Save, dirty reopen Save creating reopenable edits, failed dirty reopen preservation, and widget Reopen prompt/failed-reopen regressions.
+  - Full `flutter test` without runtime env -> 91 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 101 passed.
+  - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+- Fixes and reasons: Fixed both review findings: Reopen now uses the dirty-state decision path, and save updates commit via atomic replacement with old-target retention plus backup recovery.

@@ -24,6 +24,19 @@ PlannerState _fixtureState() {
   );
 }
 
+PlannerState _fixtureStateWithArea(int areaLevel) {
+  final base = _fixtureState();
+  return PlannerState(
+    reference: base.reference,
+    working: base.working,
+    selectedSkillGroupId: base.selectedSkillGroupId,
+    scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: areaLevel),
+    engine: base.engine,
+    gameData: base.gameData,
+    instanceToken: base.instanceToken,
+  );
+}
+
 void main() {
   group('planner save repository', () {
     late Directory tempDir;
@@ -249,6 +262,96 @@ void main() {
         },
       );
       expect(localAppData.path, 'C:\\Users\\test\\AppData\\Local\\PSC\\saves');
+    });
+
+    test(
+      'keeps the previous save when replacement fails at the commit boundary',
+      () {
+        final initialState = _fixtureState();
+        var failReplacement = false;
+        final repository = PlannerSaveRepository(
+          directory: tempDir,
+          replaceFile: (temp, target) {
+            if (failReplacement) {
+              throw const FileSystemException(
+                'simulated replacement interruption',
+              );
+            }
+            temp.renameSync(target.path);
+          },
+        );
+        final saved = repository.saveNew(
+          name: 'Boundary Plan',
+          state: initialState,
+        );
+        final target = File(
+          '${tempDir.path}${Platform.pathSeparator}${saved.id.value}.json',
+        );
+        final previousContents = target.readAsStringSync();
+
+        failReplacement = true;
+        expect(
+          () => repository.updateExisting(
+            id: saved.id,
+            state: _fixtureStateWithArea(83),
+          ),
+          throwsA(isA<SaveWriteException>()),
+        );
+
+        expect(target.existsSync(), isTrue);
+        expect(target.readAsStringSync(), previousContents);
+        final leftovers = tempDir
+            .listSync()
+            .whereType<File>()
+            .where((file) => file.path.contains('.tmp-'))
+            .toList();
+        expect(leftovers, isEmpty);
+        final freshRepository = PlannerSaveRepository(directory: tempDir);
+        expect(freshRepository.listSaves().single.id, saved.id);
+        expect(freshRepository.open(saved.id).state.scenario.areaLevel, 82);
+
+        failReplacement = false;
+        final updated = repository.updateExisting(
+          id: saved.id,
+          state: _fixtureStateWithArea(83),
+        );
+        expect(updated.id, saved.id);
+        expect(updated.name, 'Boundary Plan');
+        expect(
+          PlannerSaveRepository(directory: tempDir)
+              .open(saved.id)
+              .state
+              .scenario
+              .areaLevel,
+          83,
+        );
+      },
+    );
+
+    test('recovers a readable backup after an interrupted replacement', () {
+      final state = _fixtureState();
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final saved = repository.saveNew(name: 'Backup Plan', state: state);
+      final main = File(
+        '${tempDir.path}${Platform.pathSeparator}${saved.id.value}.json',
+      );
+      final backup = File('${main.path}.bak-interrupted');
+      main.renameSync(backup.path);
+
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final summaries = freshRepository.listSaves();
+      expect(summaries, hasLength(1));
+      expect(summaries.single.id, saved.id);
+      expect(summaries.single.name, 'Backup Plan');
+      expect(
+        freshRepository.open(saved.id).state.working.input.xml,
+        state.working.input.xml,
+      );
+
+      File(main.path).writeAsStringSync('{broken');
+      final corruptMainRepository = PlannerSaveRepository(directory: tempDir);
+      expect(corruptMainRepository.listSaves().single.id, saved.id);
+      expect(corruptMainRepository.open(saved.id).name, 'Backup Plan');
     });
   });
 }

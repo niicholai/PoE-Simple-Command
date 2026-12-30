@@ -65,13 +65,17 @@ Future<void> _selectCharacterSnapshotSource(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _makeDirty(WidgetTester tester) async {
-  await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+Future<void> _applyCurrentReplacement(WidgetTester tester) async {
   await _tapVisible(
     tester,
     find.byKey(const Key('preview-replacement-button')),
   );
   await _tapVisible(tester, find.byKey(const Key('apply-edit-button')));
+}
+
+Future<void> _makeDirty(WidgetTester tester) async {
+  await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+  await _applyCurrentReplacement(tester);
 }
 
 void main() {
@@ -299,4 +303,131 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'dirty Reopen prompts; Cancel preserves edits and Save reopens a saved version',
+    (WidgetTester tester) async {
+      var calls = 0;
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final workflow = _workflow(
+        pickFile: () async {
+          calls += 1;
+          return calls == 1 ? _fixtureA : _fixtureB;
+        },
+        repository: repository,
+      );
+      await tester.pumpWidget(PscApp(workflow: workflow));
+      await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+      await tester.enterText(
+        find.byKey(const Key('save-name-field')),
+        'Plan A',
+      );
+      await _tapVisible(tester, find.byKey(const Key('save-plan-button')));
+      final planAId = workflow.state.currentSave!.id;
+
+      await _selectCharacterSnapshotSource(tester);
+      expect(find.text('pob2_workflow_fixture.xml'), findsOneWidget);
+      await _applyCurrentReplacement(tester);
+      final activeWorkingId = workflow.state.plan!.working.id.value;
+      expect(find.text('Current plan has unsaved edits.'), findsOneWidget);
+      expect(find.text('1 applied edit'), findsOneWidget);
+
+      final reopenButton = find.byKey(
+        ValueKey<String>('reopen-save-${planAId.value}'),
+      );
+      await _tapVisible(tester, reopenButton);
+
+      expect(find.byKey(const Key('pending-source-switch')), findsOneWidget);
+      expect(
+        find.textContaining('Reopening saved plan "Plan A"'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Working revision $activeWorkingId'),
+        findsOneWidget,
+      );
+      expect(find.text('1 applied edit'), findsOneWidget);
+      expect(find.text('pob2_workflow_fixture.xml'), findsOneWidget);
+
+      await _tapVisible(tester, find.byKey(const Key('switch-cancel-button')));
+
+      expect(find.byKey(const Key('pending-source-switch')), findsNothing);
+      expect(
+        find.textContaining('Working revision $activeWorkingId'),
+        findsOneWidget,
+      );
+      expect(find.text('1 applied edit'), findsOneWidget);
+      expect(find.text('pob2_workflow_fixture.xml'), findsOneWidget);
+      expect(find.text('Current plan has unsaved edits.'), findsOneWidget);
+
+      await _tapVisible(tester, reopenButton);
+      await tester.enterText(
+        find.byKey(const Key('switch-save-name-field')),
+        'Plan B Edited',
+      );
+      await _tapVisible(tester, find.byKey(const Key('switch-save-button')));
+
+      expect(find.byKey(const Key('pending-source-switch')), findsNothing);
+      expect(find.text('pob2_apply_undo_fixture.xml'), findsOneWidget);
+      expect(find.textContaining('Working revision working-1'), findsOneWidget);
+      expect(find.text('No applied edits'), findsOneWidget);
+      expect(find.text('Current plan has no unsaved edits.'), findsOneWidget);
+      expect(find.text('Plan B Edited'), findsWidgets);
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final savedB = freshRepository.listSaves().firstWhere(
+        (summary) => summary.name == 'Plan B Edited',
+      );
+      final openedB = freshRepository.open(savedB.id);
+      expect(openedB.state.working.id.value, activeWorkingId);
+      expect(
+        openedB.state.reference.provenance.sourceName,
+        'pob2_workflow_fixture.xml',
+      );
+    },
+  );
+
+  testWidgets('failed dirty Reopen preserves the active plan and history', (
+    WidgetTester tester,
+  ) async {
+    var calls = 0;
+    final repository = PlannerSaveRepository(directory: tempDir);
+    final workflow = _workflow(
+      pickFile: () async {
+        calls += 1;
+        return calls == 1 ? _fixtureA : _fixtureB;
+      },
+      repository: repository,
+    );
+    await tester.pumpWidget(PscApp(workflow: workflow));
+    await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+    await tester.enterText(find.byKey(const Key('save-name-field')), 'Plan A');
+    await _tapVisible(tester, find.byKey(const Key('save-plan-button')));
+    final planAId = workflow.state.currentSave!.id;
+
+    await _selectCharacterSnapshotSource(tester);
+    await _applyCurrentReplacement(tester);
+    final activeWorkingId = workflow.state.plan!.working.id.value;
+    final planAFile = File(
+      '${tempDir.path}${Platform.pathSeparator}${planAId.value}.json',
+    );
+    planAFile.writeAsStringSync('{broken');
+
+    await _tapVisible(
+      tester,
+      find.byKey(ValueKey<String>('reopen-save-${planAId.value}')),
+    );
+    expect(find.byKey(const Key('pending-source-switch')), findsOneWidget);
+    await _tapVisible(tester, find.byKey(const Key('switch-discard-button')));
+
+    expect(find.byKey(const Key('load-error')), findsOneWidget);
+    expect(find.text('Reopen failed'), findsOneWidget);
+    expect(find.byKey(const Key('pending-source-switch')), findsNothing);
+    expect(find.text('pob2_workflow_fixture.xml'), findsOneWidget);
+    expect(
+      find.textContaining('Working revision $activeWorkingId'),
+      findsOneWidget,
+    );
+    expect(find.text('1 applied edit'), findsOneWidget);
+    expect(find.text('Current plan has unsaved edits.'), findsOneWidget);
+  });
 }

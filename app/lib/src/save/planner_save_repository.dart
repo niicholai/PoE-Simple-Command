@@ -8,6 +8,7 @@ import 'save_exceptions.dart';
 import 'save_models.dart';
 
 typedef SaveFileWriter = void Function(File target, String contents);
+typedef SaveFileReplacer = void Function(File temp, File target);
 typedef SaveIdGenerator = SaveId Function();
 
 Directory defaultPlannerSaveDirectory({Map<String, String>? environment}) {
@@ -35,7 +36,11 @@ Directory defaultPlannerSaveDirectory({Map<String, String>? environment}) {
   );
 }
 
-void writePlannerSaveFileAtomically(File target, String contents) {
+void writePlannerSaveFileAtomically(
+  File target,
+  String contents, {
+  SaveFileReplacer? replace,
+}) {
   final random = Random();
   final randomPart = List<String>.generate(
     4,
@@ -45,32 +50,8 @@ void writePlannerSaveFileAtomically(File target, String contents) {
   final temp = File('${target.path}.tmp-$suffix');
   try {
     temp.writeAsStringSync(contents, flush: true);
-    if (target.existsSync()) {
-      final backup = File('${target.path}.bak-$suffix');
-      target.renameSync(backup.path);
-      try {
-        temp.renameSync(target.path);
-      } catch (error) {
-        try {
-          if (backup.existsSync() && !target.existsSync()) {
-            backup.renameSync(target.path);
-          }
-        } catch (_) {
-          // Keep the original failure as the reported cause.
-        }
-        rethrow;
-      } finally {
-        try {
-          if (backup.existsSync()) {
-            backup.deleteSync();
-          }
-        } catch (_) {
-          // The readable target has already been written or restored.
-        }
-      }
-    } else {
-      temp.renameSync(target.path);
-    }
+    final replacer = replace ?? _replaceByRename;
+    replacer(temp, target);
   } finally {
     try {
       if (temp.existsSync()) {
@@ -82,20 +63,34 @@ void writePlannerSaveFileAtomically(File target, String contents) {
   }
 }
 
+void _replaceByRename(File temp, File target) {
+  temp.renameSync(target.path);
+}
+
 final class PlannerSaveRepository {
   PlannerSaveRepository({
     required this.directory,
     DateTime Function()? clock,
-    SaveFileWriter? writer,
+    this.writer,
+    this.replaceFile,
     this.idGenerator,
-  }) : _clock = clock ?? DateTime.now,
-       _writer = writer ?? writePlannerSaveFileAtomically;
+  }) : _clock = clock ?? DateTime.now;
 
   final Directory directory;
   final DateTime Function() _clock;
-  final SaveFileWriter _writer;
+  final SaveFileWriter? writer;
+  final SaveFileReplacer? replaceFile;
   final SaveIdGenerator? idGenerator;
   final Random _random = Random.secure();
+
+  void _writeTarget(File target, String contents) {
+    final customWriter = writer;
+    if (customWriter != null) {
+      customWriter(target, contents);
+      return;
+    }
+    writePlannerSaveFileAtomically(target, contents, replace: replaceFile);
+  }
 
   List<SavedPlanSummary> listSaves() {
     if (!directory.existsSync()) {
@@ -110,23 +105,40 @@ final class PlannerSaveRepository {
         cause: error,
       );
     }
-    final summaries = <SavedPlanSummary>[];
+    final mainFiles = <SaveId, File>{};
+    final backupFiles = <SaveId, List<File>>{};
     for (final entry in entries) {
       if (entry is! File) {
         continue;
       }
-      final id = _idFromFileName(entry.path);
-      if (id == null) {
+      final mainId = _idFromFileName(entry.path);
+      if (mainId != null) {
+        mainFiles[mainId] = entry;
         continue;
       }
-      try {
-        final record = _readRecord(entry, expectedId: id);
-        summaries.add(record.summary);
-      } on SaveException {
-        // Unreadable files stay untouched and do not hide readable saves.
-        continue;
-      } catch (_) {
-        continue;
+      final backupId = _backupIdFromFileName(entry.path);
+      if (backupId != null) {
+        backupFiles.putIfAbsent(backupId, () => <File>[]).add(entry);
+      }
+    }
+    final summaries = <SavedPlanSummary>[];
+    final ids = <SaveId>{...mainFiles.keys, ...backupFiles.keys};
+    for (final id in ids) {
+      final candidates = <File>[
+        if (mainFiles[id] != null) mainFiles[id]!,
+        ..._sortedBackups(backupFiles[id] ?? const <File>[]),
+      ];
+      for (final candidate in candidates) {
+        try {
+          final record = _readRecord(candidate, expectedId: id);
+          summaries.add(record.summary);
+          break;
+        } on SaveException {
+          // Unreadable files stay untouched and do not hide readable saves.
+          continue;
+        } catch (_) {
+          continue;
+        }
       }
     }
     summaries.sort((left, right) {
@@ -173,7 +185,7 @@ final class PlannerSaveRepository {
     final target = _fileFor(id);
     try {
       directory.createSync(recursive: true);
-      _writer(target, encoded);
+      _writeTarget(target, encoded);
     } catch (error) {
       try {
         if (target.existsSync()) {
@@ -199,11 +211,56 @@ final class PlannerSaveRepository {
   }
 
   SavedPlanRecord open(SaveId id) {
-    final file = _fileFor(id);
-    if (!file.existsSync()) {
+    final candidates = <File>[
+      if (_fileFor(id).existsSync()) _fileFor(id),
+      ..._backupFilesFor(id),
+    ];
+    if (candidates.isEmpty) {
       throw SaveNotFoundException('Saved plan "${id.value}" was not found.');
     }
-    return _readRecord(file, expectedId: id);
+    SaveException? firstError;
+    for (final candidate in candidates) {
+      try {
+        return _readRecord(candidate, expectedId: id);
+      } on SaveException catch (error) {
+        firstError ??= error;
+      }
+    }
+    throw firstError!;
+  }
+
+  List<File> _backupFilesFor(SaveId id) {
+    if (!directory.existsSync()) {
+      return const <File>[];
+    }
+    try {
+      final matches = directory
+          .listSync()
+          .whereType<File>()
+          .where((file) => _backupIdFromFileName(file.path) == id)
+          .toList(growable: false);
+      return _sortedBackups(matches);
+    } on FileSystemException {
+      return const <File>[];
+    }
+  }
+
+  List<File> _sortedBackups(List<File> files) {
+    final sorted = List<File>.of(files);
+    sorted.sort((left, right) {
+      final leftTime = _safeModified(left);
+      final rightTime = _safeModified(right);
+      return rightTime.compareTo(leftTime);
+    });
+    return sorted;
+  }
+
+  DateTime _safeModified(File file) {
+    try {
+      return file.lastModifiedSync();
+    } on FileSystemException {
+      return DateTime.fromMillisecondsSinceEpoch(0);
+    }
   }
 
   SavedPlanRecord updateExisting({
@@ -222,7 +279,7 @@ final class PlannerSaveRepository {
     );
     final target = _fileFor(id);
     try {
-      _writer(target, encoded);
+      _writeTarget(target, encoded);
     } catch (error) {
       if (error is SaveException) {
         rethrow;
@@ -295,8 +352,7 @@ final class PlannerSaveRepository {
 }
 
 SaveId? _idFromFileName(String path) {
-  final separator = path.contains('\\') ? '\\' : '/';
-  final base = path.substring(path.lastIndexOf(separator) + 1);
+  final base = _baseName(path);
   if (!base.endsWith('.json')) {
     return null;
   }
@@ -305,4 +361,23 @@ SaveId? _idFromFileName(String path) {
   } on SaveException {
     return null;
   }
+}
+
+SaveId? _backupIdFromFileName(String path) {
+  final base = _baseName(path);
+  const marker = '.json.bak-';
+  final markerIndex = base.indexOf(marker);
+  if (markerIndex <= 0) {
+    return null;
+  }
+  try {
+    return SaveId(base.substring(0, markerIndex));
+  } on SaveException {
+    return null;
+  }
+}
+
+String _baseName(String path) {
+  final separator = path.contains('\\') ? '\\' : '/';
+  return path.substring(path.lastIndexOf(separator) + 1);
 }

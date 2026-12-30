@@ -17,6 +17,7 @@ class PscMvpScreen extends StatefulWidget {
 
 class _PscMvpScreenState extends State<PscMvpScreen> {
   final TextEditingController _saveNameController = TextEditingController();
+  Object? _lastPlanToken;
   late MvpWorkflow _workflow;
   late bool _ownsWorkflow;
 
@@ -42,12 +43,17 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
       );
       _ownsWorkflow = true;
     }
+    _lastPlanToken = _workflow.state.plan?.instanceToken;
     _workflow.addListener(_onWorkflowChanged);
   }
 
   void _onWorkflowChanged() {
     final state = _workflow.state;
-    if (state.pendingSourceSwitch != null &&
+    final planToken = state.plan?.instanceToken;
+    if (!identical(planToken, _lastPlanToken)) {
+      _lastPlanToken = planToken;
+      _saveNameController.text = state.currentSave?.name ?? '';
+    } else if (state.hasPendingPlanChange &&
         _saveNameController.text.trim().isEmpty &&
         state.currentSave != null) {
       _saveNameController.text = state.currentSave!.name;
@@ -89,7 +95,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                   const SizedBox(height: 16),
                   _ErrorBanner(error: state.error!),
                 ],
-                if (state.pendingSourceSwitch != null) ...<Widget>[
+                if (state.hasPendingPlanChange) ...<Widget>[
                   const SizedBox(height: 16),
                   _PendingSwitchPrompt(
                     state: state,
@@ -383,7 +389,19 @@ class _PendingSwitchPrompt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final target = state.pendingSourceSwitch!;
+    final target = state.pendingSourceSwitch;
+    final reopenId = state.pendingReopenSaveId;
+    String targetDescription;
+    if (target != null) {
+      targetDescription = 'Switching source to ${target.label}';
+    } else {
+      final reopenName = state.savedPlans
+          .where((summary) => summary.id == reopenId)
+          .map((summary) => summary.name)
+          .firstOrNull;
+      targetDescription =
+          'Reopening saved plan "${reopenName ?? reopenId?.value ?? ''}"';
+    }
     return Container(
       key: const Key('pending-source-switch'),
       padding: const EdgeInsets.all(20),
@@ -402,8 +420,8 @@ class _PendingSwitchPrompt extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Switching source to ${target.label} will replace the active plan. '
-            'Choose Save, Discard, or Cancel before switching.',
+            '$targetDescription will replace the active plan. Choose Save, '
+            'Discard, or Cancel before continuing.',
           ),
           const SizedBox(height: 12),
           Wrap(

@@ -410,5 +410,143 @@ void main() {
       expect(updated.state.working.id, appliedId);
       expect(updated.state.working.input.xml, appliedXml);
     });
+
+    test('dirty reopen of the current save prompts and Save updates then reopens it', () async {
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final workflow = _workflow(
+        pickFile: () async => _fixtureA,
+        repository: repository,
+      );
+      await workflow.openFile();
+      workflow.saveCurrentPlan('Plan A');
+      final saved = workflow.state.currentSave!;
+      await workflow.previewSelectedReplacement();
+      workflow.applyPreviewedEdit();
+      final editedId = workflow.state.plan!.working.id;
+
+      workflow.openSavedPlan(saved.id);
+
+      expect(workflow.state.pendingReopenSaveId, saved.id);
+      expect(workflow.state.pendingSourceSwitch, isNull);
+      expect(workflow.state.plan!.working.id, editedId);
+      expect(workflow.state.history.length, 1);
+      expect(workflow.state.hasUnsavedEdits, isTrue);
+      expect(
+        workflow.state.plan!.reference.provenance.sourceName,
+        'pob2_apply_undo_fixture.xml',
+      );
+
+      workflow.cancelPendingSourceSwitch();
+      expect(workflow.state.hasPendingPlanChange, isFalse);
+      expect(workflow.state.plan!.working.id, editedId);
+      expect(workflow.state.history.length, 1);
+      expect(workflow.state.hasUnsavedEdits, isTrue);
+
+      workflow.openSavedPlan(saved.id);
+      await workflow.saveAndSwitchSource('Plan A');
+
+      expect(workflow.state.error, isNull);
+      expect(workflow.state.hasPendingPlanChange, isFalse);
+      expect(workflow.state.plan!.working.id, editedId);
+      expect(workflow.state.currentSave?.id, saved.id);
+      expect(workflow.state.history.isEmpty, isTrue);
+      expect(workflow.state.hasUnsavedEdits, isFalse);
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final updated = freshRepository.open(saved.id);
+      expect(updated.name, 'Plan A');
+      expect(updated.state.working.id, editedId);
+    });
+
+    test('dirty reopen Save preserves the edited active plan as a new reopenable save', () async {
+      var calls = 0;
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final workflow = _workflow(
+        pickFile: () async {
+          calls += 1;
+          return calls == 1 ? _fixtureA : _fixtureB;
+        },
+        repository: repository,
+      );
+      await workflow.openFile();
+      workflow.saveCurrentPlan('Plan A');
+      final planA = workflow.state.currentSave!;
+      await workflow.requestSourceSwitch(PlannerSourceOption.characterSnapshot);
+      expect(
+        workflow.state.plan!.reference.provenance.sourceName,
+        'pob2_workflow_fixture.xml',
+      );
+      await workflow.previewSelectedReplacement();
+      workflow.applyPreviewedEdit();
+      final editedBId = workflow.state.plan!.working.id;
+      final editedBXml = workflow.state.plan!.working.input.xml;
+
+      workflow.openSavedPlan(planA.id);
+      expect(workflow.state.pendingReopenSaveId, planA.id);
+      expect(workflow.state.plan!.working.id, editedBId);
+
+      await workflow.saveAndSwitchSource('Plan B Edited');
+
+      expect(workflow.state.error, isNull);
+      expect(workflow.state.hasPendingPlanChange, isFalse);
+      expect(
+        workflow.state.plan!.reference.provenance.sourceName,
+        'pob2_apply_undo_fixture.xml',
+      );
+      expect(workflow.state.currentSave?.id, planA.id);
+      expect(workflow.state.plan!.working.id, RevisionId('working-1'));
+      expect(workflow.state.history.isEmpty, isTrue);
+      expect(workflow.state.hasUnsavedEdits, isFalse);
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final savedB = freshRepository.listSaves().firstWhere(
+        (summary) => summary.name == 'Plan B Edited',
+      );
+      final openedB = freshRepository.open(savedB.id);
+      expect(openedB.state.working.id, editedBId);
+      expect(openedB.state.working.input.xml, editedBXml);
+      expect(
+        openedB.state.reference.provenance.sourceName,
+        'pob2_workflow_fixture.xml',
+      );
+    });
+
+    test('failed dirty reopen preserves the active plan and history', () async {
+      var calls = 0;
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final workflow = _workflow(
+        pickFile: () async {
+          calls += 1;
+          return calls == 1 ? _fixtureA : _fixtureB;
+        },
+        repository: repository,
+      );
+      await workflow.openFile();
+      workflow.saveCurrentPlan('Plan A');
+      final planA = workflow.state.currentSave!;
+      await workflow.requestSourceSwitch(PlannerSourceOption.characterSnapshot);
+      await workflow.previewSelectedReplacement();
+      workflow.applyPreviewedEdit();
+      final activeWorkingId = workflow.state.plan!.working.id;
+      final activeXml = workflow.state.plan!.working.input.xml;
+      final planAFile = File(
+        '${tempDir.path}${Platform.pathSeparator}${planA.id.value}.json',
+      );
+      planAFile.writeAsStringSync('{broken');
+
+      workflow.openSavedPlan(planA.id);
+      expect(workflow.state.pendingReopenSaveId, planA.id);
+      await workflow.discardAndSwitchSource();
+
+      expect(workflow.state.error?.kind, MvpWorkflowErrorKind.loadFailed);
+      expect(workflow.state.error?.title, 'Reopen failed');
+      expect(workflow.state.hasPendingPlanChange, isFalse);
+      expect(workflow.state.plan!.working.id, activeWorkingId);
+      expect(workflow.state.plan!.working.input.xml, activeXml);
+      expect(
+        workflow.state.plan!.reference.provenance.sourceName,
+        'pob2_workflow_fixture.xml',
+      );
+      expect(workflow.state.history.length, 1);
+      expect(workflow.state.hasUnsavedEdits, isTrue);
+    });
   });
 }
