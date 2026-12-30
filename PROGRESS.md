@@ -578,3 +578,23 @@
   - Focused guide parser tests -> 10 passed.
   - Full `flutter test` without runtime env -> 138 passed, 10 skipped.
 - Fixes and reasons: Read guide files as bytes and decode UTF-8 explicitly so invalid UTF-8 reports a format error rather than a read error. Public Mobalytics artifacts available are 0.5 exports; all provider files used the shared GGG schema.
+
+### P05 lead engineer review
+
+- Reviewed `140a301`. Formatting, Flutter analysis, all 10 focused guide parser tests, and all 148 tests with pinned PoB2 0.28.1 passed.
+- P05 needs three corrections before sign-off. Verify a genuine Mobalytics campaign export, reject lookalike provider domains, and distinguish omitted per-skill support guidance from an explicit empty list. See the [P05 lead engineer review](docs/implementation/P05-parse-guide-files.md#lead-engineer-review).
+
+### 2026-12-30 follow-up - P05 review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Verify a genuine Mobalytics campaign export, make provider domain matching exact/subdomain-only, and preserve per-skill support-guidance status for omitted, empty, and populated cases.
+- Actual work:
+  - Added `app/test/fixtures/guides/mobalytics_campaign.build` (Act 1 `1.0` campaign export), renamed the prior fixture to `mobalytics_basic_setup.build`, and updated fixture attribution and coverage records.
+  - `app/lib/src/guide/guide_build_parser.dart`: exact/dot-delimited provider host matching in `_providerFromLink`; added `GuideSkill.supportSkillsStatus` and parser handling for omitted vs explicit empty vs populated support lists.
+  - Added focused tests for the campaign artifact, valid/lookalike provider hosts, and support-guidance states; updated coverage table.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused guide parser tests -> 13 passed.
+  - Full `flutter test` without runtime env -> 141 passed, 10 skipped.
+- Fixes and reasons: Fixed all three review findings; campaign fixture exported from Mobalytics Build Planner API and given the guide link as the website does.

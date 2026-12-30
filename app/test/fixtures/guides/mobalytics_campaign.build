@@ -1,0 +1,321 @@
+{
+  "ascendancy": "Sorceress1",
+  "inventory_slots": [
+    {
+      "additional_text": "Chiming Staff\n1. 24% increased Cast Speed\n2. Gain 31% of Damage as Extra Fire Damage\n3. 89% increased Spell Damage\n4. +3 to Level of all Spell Skills",
+      "inventory_id": "Weapon1",
+      "level_interval": [
+        25,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Jungle Tiara\n1. +120 to maximum Life\n2. +11% to Fire Resistance\n3. +21% to Cold Resistance\n4. 9.1 Life Regeneration per second\n5. 15% increased Energy Shield",
+      "inventory_id": "Helm1",
+      "level_interval": [
+        59,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Elementalist Robe\n1. +80 to maximum Life\n2. +38 to Spirit\n3. 4.1 Life Regeneration per second\n4. +5 to Intelligence\n5. +21 to maximum Energy Shield\n6. +98 to Stun Threshold",
+      "inventory_id": "BodyArmour1",
+      "level_interval": [
+        45,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Pauascale Gloves\n1. Gain 4 Mana per enemy killed\n2. +16% to Cold Resistance\n3. +21% to Lightning Resistance\n4. Adds 4 to 8 Physical Damage to Attacks\n5. +34 to maximum Energy Shield\n6. Adds 3 to 5 Cold damage to Attacks",
+      "inventory_id": "Gloves1",
+      "level_interval": [
+        45,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "inventory_id": "Boots1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "unique_name": "Luminous Pace"
+    },
+    {
+      "additional_text": "Bloodstone Amulet\n1. +9% to all Elemental Resistances\n2. +21% to Cold Resistance\n3. +29 to maximum Mana\n4. 14% increased Spell Damage\n5. +124 to Accuracy Rating\n6. 17% increased Critical Hit Chance",
+      "inventory_id": "Amulet1",
+      "level_interval": [
+        18,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "inventory_id": "Belt1",
+      "slot_x": 0,
+      "slot_y": 0,
+      "unique_name": "Birthright Buckle"
+    },
+    {
+      "additional_text": "Ruby Ring\n1. +25 to Strength\n2. +28 to Intelligence\n3. +125 to maximum Mana\n4. 19% increased Cast Speed\n5. +142 to Evasion Rating\n6. Adds 1 to 2 Cold damage to Attacks",
+      "inventory_id": "Ring1",
+      "level_interval": [
+        8,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "inventory_id": "Ring2",
+      "slot_x": 0,
+      "slot_y": 0,
+      "unique_name": "Glowswarm"
+    },
+    {
+      "additional_text": "Ultimate Life Flask",
+      "inventory_id": "Flask1",
+      "level_interval": [
+        60,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Ultimate Mana Flask",
+      "inventory_id": "Flask1",
+      "level_interval": [
+        60,
+        100
+      ],
+      "slot_x": 1,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Thawing Charm",
+      "inventory_id": "Charm1",
+      "level_interval": [
+        12,
+        100
+      ],
+      "slot_x": 0,
+      "slot_y": 0
+    },
+    {
+      "additional_text": "Stone Charm\n1. 26% Chance to gain a charge when you kill an enemy",
+      "inventory_id": "Charm1",
+      "level_interval": [
+        8,
+        100
+      ],
+      "slot_x": 1,
+      "slot_y": 0
+    }
+  ],
+  "name": "Act 1 - [1.0] SPARK COMET Stormweaver ��",
+  "passives": [
+    {
+      "id": "spells18"
+    },
+    {
+      "id": "spells15"
+    },
+    {
+      "id": "spell_criticals2__"
+    },
+    {
+      "id": "spell_criticals1"
+    },
+    {
+      "id": "witch_sorceress_notable1"
+    },
+    {
+      "id": "cast_speed10"
+    },
+    {
+      "id": "cast_speed36_"
+    },
+    {
+      "id": "elemental14"
+    },
+    {
+      "id": "cold2"
+    },
+    {
+      "id": "cold34"
+    },
+    {
+      "id": "sorcerer_start2"
+    },
+    {
+      "id": "elemental15"
+    },
+    {
+      "id": "intelligence15"
+    },
+    {
+      "id": "intelligence16"
+    },
+    {
+      "id": "intelligence86"
+    },
+    {
+      "id": "spells33",
+      "weapon_set": 1
+    },
+    {
+      "id": "spells3",
+      "weapon_set": 1
+    },
+    {
+      "id": "spells1",
+      "weapon_set": 1
+    },
+    {
+      "id": "spells12",
+      "weapon_set": 1
+    },
+    {
+      "id": "intelligence16",
+      "weapon_set": 1
+    },
+    {
+      "id": "elemental59",
+      "weapon_set": 2
+    },
+    {
+      "id": "elemental60",
+      "weapon_set": 2
+    },
+    {
+      "id": "elemental61_",
+      "weapon_set": 2
+    },
+    {
+      "id": "elemental58_",
+      "weapon_set": 2
+    },
+    {
+      "id": "intelligence86",
+      "weapon_set": 2
+    },
+    {
+      "id": "intelligence15"
+    },
+    {
+      "id": "intelligence16"
+    },
+    {
+      "id": "intelligence38"
+    },
+    {
+      "id": "intelligence86"
+    },
+    {
+      "id": "intelligence2"
+    }
+  ],
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemSpark",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemUnleash"
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemControlledDestruction"
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemArcaneTempo"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemFrostBomb",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemArcaneTempo"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemContagion",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemArcaneTempo"
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemMagnifiedEffect"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemFlameWall",
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemPersistence"
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemArcaneTempo"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemOrbOfStorms",
+      "level_interval": [
+        14,
+        100
+      ],
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemOverabundance"
+        },
+        {
+          "id": "Metadata/Items/Gems/SupportGemUnleash"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gem/SkillGemManaRemnants",
+      "level_interval": [
+        10,
+        100
+      ],
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gem/SupportGemDissipate"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemEmberFusillade",
+      "level_interval": [
+        14,
+        100
+      ],
+      "support_skills": [
+        {
+          "id": "Metadata/Items/Gems/SupportGemFastForward"
+        },
+        {
+          "id": "Metadata/Items/Gem/SupportGemSwiftAffliction"
+        }
+      ]
+    },
+    {
+      "id": "Metadata/items/Gems/SkillGemStaffConsecrate"
+    },
+    {
+      "id": "Metadata/Items/Gems/SkillGemSigilOfPower"
+    }
+  ],
+  "link": "https://mobalytics.gg/poe-2/builds/animeprincess-stormweaver-sorc-league-starter"
+}

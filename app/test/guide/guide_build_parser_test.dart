@@ -11,9 +11,9 @@ void main() {
   const parser = GuideBuildParser();
 
   group('Guide build parser provider artifacts', () {
-    test('parses the Mobalytics leveling artifact', () {
+    test('parses the Mobalytics Basic Setup variant artifact', () {
       final guide = parser.importFile(
-        '$_fixtureDir/mobalytics_leveling.build',
+        '$_fixtureDir/mobalytics_basic_setup.build',
         importedAt: _importedAt,
       );
 
@@ -22,7 +22,7 @@ void main() {
         guide.provenance.sourceIdentifier,
         'https://mobalytics.gg/poe-2/builds/animeprincess-coc-comet-stormweaver',
       );
-      expect(guide.provenance.sourceName, 'mobalytics_leveling.build');
+      expect(guide.provenance.sourceName, 'mobalytics_basic_setup.build');
       expect(guide.provenance.formatVersion, '1');
       expect(guide.provenance.importedAt, _importedAt);
       expect(guide.name, 'Basic Setup - [0.5] COC COMET - Stormwea');
@@ -73,6 +73,74 @@ void main() {
       expect(
         guide.inventorySlots.where((hint) => hint.uniqueName != null),
         hasLength(2),
+      );
+    });
+
+    test('parses the Mobalytics campaign league-starter artifact', () {
+      final guide = parser.importFile('$_fixtureDir/mobalytics_campaign.build');
+
+      expect(guide.provenance.provider, GuideProvider.mobalytics);
+      expect(
+        guide.provenance.sourceIdentifier,
+        'https://mobalytics.gg/poe-2/builds/animeprincess-stormweaver-sorc-league-starter',
+      );
+      expect(guide.name, startsWith('Act 1 - [1.0] SPARK COMET Stormweaver'));
+      expect(guide.ascendancy, 'Sorceress1');
+      expect(guide.coverage.passives, GuideSectionStatus.populated);
+      expect(guide.coverage.skills, GuideSectionStatus.populated);
+      expect(guide.coverage.inventorySlots, GuideSectionStatus.populated);
+
+      expect(guide.passives, hasLength(30));
+      expect(
+        guide.passives.where((passive) => passive.weaponSet != null),
+        hasLength(10),
+      );
+      expect(
+        guide.passives.every((passive) => passive.levelRange == null),
+        isTrue,
+      );
+      expect(guide.skills, hasLength(9));
+      expect(
+        guide.skills
+            .where(
+              (skill) =>
+                  skill.supportSkillsStatus == GuideSectionStatus.unavailable,
+            )
+            .length,
+        2,
+      );
+      expect(
+        guide.skills
+            .where(
+              (skill) =>
+                  skill.supportSkillsStatus == GuideSectionStatus.populated,
+            )
+            .length,
+        7,
+      );
+      expect(
+        guide.skills.fold<int>(
+          0,
+          (total, skill) => total + skill.supportSkills.length,
+        ),
+        13,
+      );
+      expect(
+        guide.skills.where((skill) => skill.levelRange != null),
+        hasLength(3),
+      );
+      expect(guide.inventorySlots, hasLength(13));
+      expect(
+        guide.inventorySlots.where((hint) => hint.levelRange != null),
+        hasLength(10),
+      );
+      expect(
+        guide.inventorySlots.where((hint) => hint.additionalText != null),
+        hasLength(10),
+      );
+      expect(
+        guide.inventorySlots.where((hint) => hint.uniqueName != null),
+        hasLength(3),
       );
     });
 
@@ -129,6 +197,24 @@ void main() {
       expect(
         guide.skills.first.id,
         'Metadata/Items/Gems/SkillGemBloodiedBlade',
+      );
+      expect(
+        guide.skills
+            .where(
+              (skill) =>
+                  skill.supportSkillsStatus == GuideSectionStatus.unavailable,
+            )
+            .length,
+        5,
+      );
+      expect(
+        guide.skills
+            .where(
+              (skill) =>
+                  skill.supportSkillsStatus == GuideSectionStatus.populated,
+            )
+            .length,
+        5,
       );
       expect(
         guide.skills.fold<int>(
@@ -259,6 +345,82 @@ void main() {
         expect(guide.inventorySlots.single.additionalText, isNull);
       },
     );
+
+    test('preserves omitted, empty, and populated support guidance', () {
+      final guide = parser.parseJsonString(
+        jsonEncode(<String, Object?>{
+          'name': 'Support States',
+          'skills': <Object?>[
+            <String, Object?>{'id': 'Skill Missing'},
+            <String, Object?>{
+              'id': 'Skill Empty',
+              'support_skills': <Object?>[],
+            },
+            <String, Object?>{
+              'id': 'Skill With Supports',
+              'support_skills': <Object?>['Metadata/Items/Gems/SupportGemTest'],
+            },
+          ],
+        }),
+        sourceName: 'supports.build',
+      );
+
+      expect(guide.skills, hasLength(3));
+      expect(
+        guide.skills[0].supportSkillsStatus,
+        GuideSectionStatus.unavailable,
+      );
+      expect(guide.skills[0].supportSkills, isEmpty);
+      expect(guide.skills[1].supportSkillsStatus, GuideSectionStatus.empty);
+      expect(guide.skills[1].supportSkills, isEmpty);
+      expect(guide.skills[2].supportSkillsStatus, GuideSectionStatus.populated);
+      expect(guide.skills[2].supportSkills, hasLength(1));
+    });
+
+    test('matches provider domains exactly or by subdomain', () {
+      GuideProvider providerFor(String link) {
+        return parser
+            .parseJsonString(
+              jsonEncode(<String, Object?>{'name': 'Domain', 'link': link}),
+              sourceName: 'domain.build',
+            )
+            .provenance
+            .provider;
+      }
+
+      expect(
+        providerFor('https://mobalytics.gg/poe-2/builds/example'),
+        GuideProvider.mobalytics,
+      );
+      expect(
+        providerFor('https://www.mobalytics.gg/poe-2/builds/example'),
+        GuideProvider.mobalytics,
+      );
+      expect(
+        providerFor('https://maxroll.gg/poe2/planner/example'),
+        GuideProvider.maxroll,
+      );
+      expect(
+        providerFor('https://planner.maxroll.gg/poe2/planner/example'),
+        GuideProvider.maxroll,
+      );
+      expect(
+        providerFor('https://notmobalytics.gg/guide'),
+        GuideProvider.unknown,
+      );
+      expect(
+        providerFor('https://mobalytics.gg.example.org/guide'),
+        GuideProvider.unknown,
+      );
+      expect(
+        providerFor('https://maxroll.gg.example.org/guide'),
+        GuideProvider.unknown,
+      );
+      expect(
+        providerFor('https://evilmaxroll.gg/guide'),
+        GuideProvider.unknown,
+      );
+    });
 
     test('keeps missing sections distinct from explicit empty sections', () {
       final partial = parser.parseJsonString(

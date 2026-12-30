@@ -109,12 +109,14 @@ final class GuideSkill {
     required this.id,
     this.levelRange,
     this.additionalText,
+    this.supportSkillsStatus = GuideSectionStatus.unavailable,
     List<GuideSupport> supportSkills = const <GuideSupport>[],
   }) : supportSkills = List<GuideSupport>.unmodifiable(supportSkills);
 
   final String id;
   final GuideLevelRange? levelRange;
   final String? additionalText;
+  final GuideSectionStatus supportSkillsStatus;
   final List<GuideSupport> supportSkills;
 }
 
@@ -359,50 +361,45 @@ final class GuideBuildParser {
     }
     if (raw is Map) {
       final map = _stringMap(raw, path);
+      final rawSupports = _optionalList(map, 'support_skills', path);
+      final supports = <GuideSupport>[];
+      if (rawSupports != null) {
+        for (var index = 0; index < rawSupports.length; index += 1) {
+          final supportPath = '$path.support_skills[$index]';
+          final entry = rawSupports[index];
+          if (entry is String) {
+            supports.add(GuideSupport(id: _nonEmptyString(entry, supportPath)));
+            continue;
+          }
+          if (entry is Map) {
+            final supportMap = _stringMap(entry, supportPath);
+            supports.add(
+              GuideSupport(
+                id: _requiredNonEmptyString(supportMap, 'id', supportPath),
+                levelRange: _parseLevelRange(supportMap, supportPath),
+                additionalText: _optionalString(
+                  supportMap,
+                  'additional_text',
+                  supportPath,
+                ),
+              ),
+            );
+            continue;
+          }
+          throw GuideFormatException(
+            '$supportPath must be a string or object.',
+          );
+        }
+      }
       return GuideSkill(
         id: _requiredNonEmptyString(map, 'id', path),
         levelRange: _parseLevelRange(map, path),
         additionalText: _optionalString(map, 'additional_text', path),
-        supportSkills: _parseSupportSkills(map, path),
+        supportSkillsStatus: _sectionStatus(rawSupports, supports.length),
+        supportSkills: supports,
       );
     }
     throw GuideFormatException('$path must be a string or object.');
-  }
-
-  List<GuideSupport> _parseSupportSkills(
-    Map<String, Object?> skill,
-    String path,
-  ) {
-    final raw = _optionalList(skill, 'support_skills', path);
-    if (raw == null) {
-      return const <GuideSupport>[];
-    }
-    final supports = <GuideSupport>[];
-    for (var index = 0; index < raw.length; index += 1) {
-      final supportPath = '$path.support_skills[$index]';
-      final entry = raw[index];
-      if (entry is String) {
-        supports.add(GuideSupport(id: _nonEmptyString(entry, supportPath)));
-        continue;
-      }
-      if (entry is Map) {
-        final map = _stringMap(entry, supportPath);
-        supports.add(
-          GuideSupport(
-            id: _requiredNonEmptyString(map, 'id', supportPath),
-            levelRange: _parseLevelRange(map, supportPath),
-            additionalText: _optionalString(
-              map,
-              'additional_text',
-              supportPath,
-            ),
-          ),
-        );
-        continue;
-      }
-      throw GuideFormatException('$supportPath must be a string or object.');
-    }
-    return supports;
   }
 
   GuideGearHint _parseInventorySlot(Object? raw, String path) {
@@ -490,14 +487,24 @@ GuideProvider _providerFromLink(String? link) {
     return GuideProvider.unknown;
   }
   final parsed = Uri.tryParse(link.trim());
-  final host = (parsed?.host ?? link).toLowerCase();
-  if (host.contains('mobalytics.gg')) {
+  if (parsed == null || parsed.host.isEmpty) {
+    return GuideProvider.unknown;
+  }
+  final host = parsed.host.toLowerCase();
+  if (_hostMatches(host, 'mobalytics.gg')) {
     return GuideProvider.mobalytics;
   }
-  if (host.contains('maxroll.gg')) {
+  if (_hostMatches(host, 'maxroll.gg')) {
     return GuideProvider.maxroll;
   }
   return GuideProvider.unknown;
+}
+
+bool _hostMatches(String host, String domain) {
+  final normalized = host.endsWith('.')
+      ? host.substring(0, host.length - 1)
+      : host;
+  return normalized == domain || normalized.endsWith('.$domain');
 }
 
 GuideSectionStatus _sectionStatus(List<Object?>? raw, int parsedLength) {

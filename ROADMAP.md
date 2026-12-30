@@ -39,6 +39,8 @@ DeepSeek must put **Lead engineer review due** at the top of its chat summary at
 
 For other packets, use the normal progress entry and approval step. DeepSeek reports to you directly. You coordinate the lead engineer review in your separate review conversation.
 
+For every lead engineer review, record all findings and required corrections in the packet's local implementation document under `docs/implementation/`. Include the reviewed commit, reproduction steps, expected behavior, and verification results. Add a linked summary to `PROGRESS.md` and verify that both local files contain the handoff before sending the review in chat or publishing it to GitHub. Use the same local record for follow-up reviews and sign-off.
+
 ## Packet order and milestone exits
 
 Read each phase in order, top to bottom. Advance to the next phase after the listed exit checks have evidence and the owner explicitly approves the next packet. A packet that calls for a reviewer decision stops at that decision.
