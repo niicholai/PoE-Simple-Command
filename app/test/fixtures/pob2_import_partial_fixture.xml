@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build className="Witch" level="20" mainSocketGroup="4" targetVersion="0_1"/>
+	<Items activeItemSet="1">
+		<ItemSet id="1" title="Default">
+			<Slot itemId="77" itemPbURL="" name="Weapon 1"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="Mobility">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemContagion" level="5" nameSpec="Contagion" quality="0" skillId="ContagionPlayer" variantId="Contagion"/>
+			</Skill>
+			<Skill enabled="true" label="Broken"/>
+		</SkillSet>
+	</Skills>
+</PathOfBuilding2>

@@ -1,0 +1,22 @@
+{
+  "protocolVersion": 1,
+  "requestId": "req-0001",
+  "buildRevision": "rev-0001",
+  "input": {
+    "format": "pob2Xml",
+    "xml": "<PathOfBuilding2><Build level=\"20\" className=\"Witch\" ascendClassName=\"Lich\" targetVersion=\"0_1\" mainSocketGroup=\"3\"/><Tree><Spec treeVersion=\"1_0\" classId=\"1\" ascendClassId=\"3\"/></Tree></PathOfBuilding2>"
+  },
+  "skillGroup": {
+    "index": 3
+  },
+  "scenario": {
+    "enemyPreset": "Pinnacle",
+    "areaLevel": 82
+  },
+  "engine": {
+    "version": "0.28.1"
+  },
+  "gameData": {
+    "version": "1_0"
+  }
+}

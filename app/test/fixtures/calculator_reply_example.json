@@ -1,0 +1,30 @@
+{
+  "protocolVersion": 1,
+  "requestId": "req-0001",
+  "buildRevision": "rev-0001",
+  "engine": {
+    "version": "0.28.1"
+  },
+  "gameData": {
+    "version": "1_0"
+  },
+  "skillGroup": {
+    "index": 3
+  },
+  "scenario": {
+    "enemyPreset": "Pinnacle",
+    "areaLevel": 82
+  },
+  "metrics": {
+    "totalDps": {
+      "status": "measured",
+      "unit": "dps",
+      "value": 56.84375
+    },
+    "manaCost": {
+      "status": "measured",
+      "unit": "mana",
+      "value": 12.0
+    }
+  }
+}
