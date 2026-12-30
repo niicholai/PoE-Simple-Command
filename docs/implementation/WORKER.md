@@ -48,6 +48,8 @@ Use actual paths with no angle brackets. Run `flutter test` without a filter for
 
 ## Git handoff
 
+Complete this handoff for the current packet, including review corrections, before pausing for approval to start the next packet. Approval controls the next assignment.
+
 1. After verification, finish the packet or correction entry in `PROGRESS.md`. Run `git status --short --branch` and check the current branch and its configured upstream.
 2. Stage only the packet's changed files, including its progress entry and any requested evidence, using explicit paths. Review `git diff --cached --stat` and `git diff --cached --check`. Keep unrelated changes, local secrets, personal fixtures, and generated build output out of the commit.
 3. Commit with the packet ID and a short description. Run `git push` to the configured upstream. Keep history intact. If Git reports a missing upstream, a conflict, rejected push, or an authorization error, report the exact blocker and the local commit ID if available.

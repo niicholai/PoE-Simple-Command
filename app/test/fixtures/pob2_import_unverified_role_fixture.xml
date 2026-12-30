@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build ascendClassName="Lich" className="Witch" level="20" mainSocketGroup="3" targetVersion="0_1"/>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemContagion" level="5" nameSpec="Contagion" quality="0" skillId="ContagionPlayer" variantId="Contagion"/>
+			</Skill>
+			<Skill enabled="true" label="Mystery Group">
+				<Gem enabled="true" level="1" nameSpec="Mystery Gem" quality="0" skillId="MysterySkill"/>
+			</Skill>
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemEssenceDrain" level="5" nameSpec="Essence Drain" quality="0" skillId="EssenceDrainPlayer" variantId="EssenceDrain"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemPersistence" level="1" nameSpec="Prolonged Duration I" quality="0" skillId="ProlongedDurationSupportPlayer" variantId="ProlongedDurationSupport"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+</PathOfBuilding2>

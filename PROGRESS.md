@@ -193,3 +193,16 @@
   - Full `flutter test` with real fixture env vars -> 31 passed.
 - Fixes and reasons: None. PoB2 XML only; structured item modifiers, share codes/guide imports, config typing, editing, and save schema remain later packets.
 
+### 2026-12-29 follow-up - W06 gem role identification correction
+
+- Date and status: 2026-12-29, ready for review (awaiting owner approval before W07 correction)
+- Intended work: Identify active and support gems by verified PoB2 identities/role metadata instead of XML position, keep original group indices, report partial coverage for groups whose active skill cannot be identified, and verify reordered and unverified-role fixtures plus normal/partial checks.
+- Actual work:
+  - Added `app/lib/src/planner/pob2_gem_role.dart` with `classifyPob2GemRole`: support when game ID basename starts `Support` or variant ends `Support<digits>`, active when game ID basename starts `SkillGem` or verified non-gem active skill ID `EnemyExplode`, otherwise unknown. Verified this rule against all 1,246 entries in pinned PoB2 `Data/Gems.lua` with zero role mismatches.
+  - Updated `Pob2XmlImporter` skill mapping to classify all gems per group, select the unique verified active gem regardless of order, collect verified supports, preserve original group indices, skip groups with zero/multiple active skills while marking skills coverage partial, and mark unknown gem roles partial.
+  - Added `app/test/fixtures/pob2_import_reordered_fixture.xml` and `app/test/fixtures/pob2_import_unverified_role_fixture.xml`; extended `app/test/planner/pob2_xml_importer_test.dart` and `app/test/planner/pob2_xml_import_real_test.dart`; updated `docs/implementation/W06-pob2-xml-import.md`.
+- Outcome and verification:
+  - `flutter test test/planner/pob2_xml_importer_test.dart` -> 5 passed; support-before-active fixture imports `Essence Drain` active with `Prolonged Duration I` and `Swift Affliction I` supports and selected group 3; unverified-role fixture omits the unknown group, keeps later index 3, and reports skills coverage partial.
+  - Real fixture tests (`flutter test test/planner/pob2_xml_import_real_test.dart` with runtime env) -> 3 passed; reordered pinned XML imported correctly and evaluated through the calculator at `totalDps=56.84375`, `manaCost=12`, matching PoB2.
+  - `dart format --output=none --set-exit-if-changed lib test` -> 0 changed; `flutter analyze` -> `No issues found!`; full `flutter test` with real fixture env vars -> 39 passed.
+- Fixes and reasons: Fixed W06 role identification that assumed the first gem was active; reordered supports are now classified by verified identity and unverified groups report partial coverage.

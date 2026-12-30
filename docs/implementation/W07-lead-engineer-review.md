@@ -12,7 +12,9 @@ I moved Prolonged Duration I before Essence Drain in the selected group of a cop
 
 Identify active and support gems using verified PoB2 identities or role metadata for supported groups. Keep the original group indices for calculator requests. Report a partial result for a group whose active skill cannot be identified reliably. Source is [the skill-group mapper](../../app/lib/src/planner/pob2_xml_importer.dart).
 
-**Verify** Reorder the support and active gem in a fixture and confirm that the imported active skill, support membership, and selected group still match PoB2. Cover an unverified role and rerun the normal and partial import checks. Report the result and wait for the owner's approval before the W07 correction.
+**Verify** Reorder the support and active gem in a fixture and confirm that the imported active skill, support membership, and selected group still match PoB2. Cover an unverified role and rerun the normal and partial import checks. Complete the [Git handoff](WORKER.md#git-handoff) for the W06 correction, report the commit and verification results, then wait for the owner's approval before the W07 correction.
+
+**Follow-up review** W06 passed. The reordered real fixture imports Essence Drain as the active skill, preserves the two supports and selected group, and reproduces 56.84375 hit DPS and 12 mana. Unverified roles report partial skill coverage. Formatting, analysis, and all 39 tests passed in the working tree with real PoB2 fixtures enabled.
 
 ## W07 correction. Bind the edit and results to the selected group
 

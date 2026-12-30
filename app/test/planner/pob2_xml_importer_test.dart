@@ -185,6 +185,72 @@ void main() {
       );
     });
 
+    test('identifies gem roles when supports precede the active skill', () {
+      final xml = File('test/fixtures/pob2_import_reordered_fixture.xml')
+          .readAsStringSync();
+      final result = importer.importXml(
+        xml,
+        sourceName: 'pob2_import_reordered_fixture.xml',
+        importedAt: importedAt,
+      );
+
+      expect(result.provenance.importStatus, SourceImportStatus.complete);
+      expect(
+        result.sourceCoverage.statusOf(SourceSection.skills),
+        CoverageStatus.available,
+      );
+      expect(result.selectedSkillGroupId, SkillGroupId('skill-group-3'));
+      final group = result.snapshot.findSkillGroup(
+        SkillGroupId('skill-group-3'),
+      )!;
+      expect(group.index, 3);
+      expect(group.displayLabel, 'Essence Drain');
+      expect(group.activeSkill.displayName, 'Essence Drain');
+      expect(
+        group.activeSkill.id,
+        GemId('Metadata/Items/Gems/SkillGemEssenceDrain'),
+      );
+      expect(group.activeSkill.kind, GemKind.activeSkill);
+      expect(group.supports.map((gem) => gem.displayName).toList(), [
+        'Prolonged Duration I',
+        'Swift Affliction I',
+      ]);
+      expect(group.supports.map((gem) => gem.kind).toSet(), {GemKind.support});
+    });
+
+    test('reports a partial result when a group role is unverified', () {
+      final xml = File('test/fixtures/pob2_import_unverified_role_fixture.xml')
+          .readAsStringSync();
+      final result = importer.importXml(
+        xml,
+        sourceName: 'pob2_import_unverified_role_fixture.xml',
+        importedAt: importedAt,
+      );
+
+      expect(result.provenance.importStatus, SourceImportStatus.partial);
+      expect(
+        result.sourceCoverage.statusOf(SourceSection.skills),
+        CoverageStatus.partial,
+      );
+      expect(result.selectedSkillGroupId, SkillGroupId('skill-group-3'));
+      expect(
+        result.snapshot.findSkillGroup(SkillGroupId('skill-group-1')),
+        isNotNull,
+      );
+      expect(
+        result.snapshot.findSkillGroup(SkillGroupId('skill-group-2')),
+        isNull,
+      );
+      final group = result.snapshot.findSkillGroup(
+        SkillGroupId('skill-group-3'),
+      )!;
+      expect(group.index, 3);
+      expect(group.activeSkill.displayName, 'Essence Drain');
+      expect(group.supports.map((gem) => gem.displayName).toList(), [
+        'Prolonged Duration I',
+      ]);
+    });
+
     test('rejects malformed files and leaves the current plan intact', () {
       final xml = File(fullFixturePath).readAsStringSync();
       final result = importer.importXml(

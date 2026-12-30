@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:xml/xml.dart';
 
 import '../calculator/calculator_contract.dart';
+import 'pob2_gem_role.dart';
 import 'planner_state.dart';
 
 class Pob2ImportException implements Exception {
@@ -357,9 +358,32 @@ _SkillsResult _parseSkills(XmlElement root) {
       partial = true;
       continue;
     }
+    final activeElements = <XmlElement>[];
+    final supportElements = <XmlElement>[];
+    var hasUnknownRole = false;
+    for (final gemElement in gemElements) {
+      switch (classifyPob2GemRole(gemElement)) {
+        case Pob2GemRole.active:
+          activeElements.add(gemElement);
+          break;
+        case Pob2GemRole.support:
+          supportElements.add(gemElement);
+          break;
+        case Pob2GemRole.unknown:
+          hasUnknownRole = true;
+          break;
+      }
+    }
+    if (hasUnknownRole) {
+      partial = true;
+    }
+    if (activeElements.length != 1) {
+      partial = true;
+      continue;
+    }
     final skillLabel = _nonEmptyAttribute(skillElement, 'label');
     final activeMapping = _mapGem(
-      gemElements.first,
+      activeElements.single,
       kind: GemKind.activeSkill,
       fallbackName: skillLabel,
     );
@@ -371,7 +395,7 @@ _SkillsResult _parseSkills(XmlElement root) {
       partial = true;
     }
     final supports = <SkillGemSnapshot>[];
-    for (final supportElement in gemElements.skip(1)) {
+    for (final supportElement in supportElements) {
       final supportMapping = _mapGem(
         supportElement,
         kind: GemKind.support,
