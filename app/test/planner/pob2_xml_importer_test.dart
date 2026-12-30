@@ -251,6 +251,55 @@ void main() {
       ]);
     });
 
+    test('distinguishes unknown slot content from an explicit empty slot', () {
+      final xml = File('test/fixtures/pob2_import_unknown_slot_fixture.xml')
+          .readAsStringSync();
+      final result = importer.importXml(
+        xml,
+        sourceName: 'pob2_import_unknown_slot_fixture.xml',
+        importedAt: importedAt,
+      );
+
+      expect(
+        result.sourceCoverage.statusOf(SourceSection.gear),
+        CoverageStatus.partial,
+      );
+      final unknown = result.snapshot.findSlot(SlotId('slot-1'))!;
+      expect(unknown.displayLabel, 'Weapon 1');
+      expect(unknown.itemId, isNull);
+      expect(unknown.itemUnavailable, isTrue);
+      final empty = result.snapshot.findSlot(SlotId('slot-2'))!;
+      expect(empty.displayLabel, 'Helmet');
+      expect(empty.itemId, isNull);
+      expect(empty.itemUnavailable, isFalse);
+    });
+
+    test('records unavailable and known-empty skills without a selection', () {
+      for (final fixture in <String>[
+        'test/fixtures/pob2_import_no_skills_fixture.xml',
+        'test/fixtures/pob2_import_empty_skills_fixture.xml',
+      ]) {
+        final result = importer.importFile(fixture);
+        expect(result.snapshot.slots, hasLength(2));
+        expect(result.snapshot.skillGroups, isEmpty);
+        expect(result.selectedSkillGroupId, isNull);
+      }
+      final absent = importer.importFile(
+        'test/fixtures/pob2_import_no_skills_fixture.xml',
+      );
+      expect(
+        absent.sourceCoverage.statusOf(SourceSection.skills),
+        CoverageStatus.unavailable,
+      );
+      final empty = importer.importFile(
+        'test/fixtures/pob2_import_empty_skills_fixture.xml',
+      );
+      expect(
+        empty.sourceCoverage.statusOf(SourceSection.skills),
+        CoverageStatus.available,
+      );
+    });
+
     test('rejects malformed files and leaves the current plan intact', () {
       final xml = File(fullFixturePath).readAsStringSync();
       final result = importer.importXml(

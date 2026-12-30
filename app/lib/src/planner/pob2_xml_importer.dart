@@ -290,14 +290,21 @@ _GearResult _parseGear(XmlElement root) {
       continue;
     }
     final rawItemId = slotElement.getAttribute('itemId')?.trim();
-    final itemId = rawItemId == null || rawItemId.isEmpty || rawItemId == '0'
-        ? null
-        : rawItemId;
+    final String? itemId;
+    var itemUnavailable = false;
     _ItemRecord? item;
-    if (itemId != null) {
+    if (rawItemId == null || rawItemId.isEmpty) {
+      itemId = null;
+      itemUnavailable = true;
+      partial = true;
+    } else if (rawItemId == '0') {
+      itemId = null;
+    } else {
+      itemId = rawItemId;
       item = items[itemId];
       if (item == null) {
         partial = true;
+        itemUnavailable = true;
       }
     }
     slots.add(
@@ -307,6 +314,7 @@ _GearResult _parseGear(XmlElement root) {
         itemId: itemId,
         itemName: item?.name,
         itemText: item?.text,
+        itemUnavailable: itemUnavailable,
       ),
     );
   }

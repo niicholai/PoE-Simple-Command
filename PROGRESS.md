@@ -520,3 +520,20 @@
 
 - Reviewed `ce9e6c7` with the Windows workspace at `9eece7e`. Formatting, analysis, all five focused tests, all 127 tests with pinned PoB2, and the Windows release build passed. A real support preview used the newly selected group 2 for both evaluations.
 - P04 needs three corrections before P05. Reopen discards selection-only changes without prompting, imports with usable gear and unavailable skills fail, and a slot with a missing item ID looks empty. See the [P04 review](docs/implementation/P04-character-gear-skill-groups.md#lead-engineer-review) for reproductions and required regressions.
+
+### 2026-12-30 follow-up - P04 review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Treat selected skill group changes as unsaved state for Reopen/source-switch prompts, open partial snapshots with no usable skill group while disabling comparisons, and distinguish unknown slot content from explicit empty slots through import, UI, save, and reopen.
+- Actual work:
+  - `app/lib/src/planner/mvp_workflow.dart`: added `cleanSelectedSkillGroupId` so `hasUnsavedEdits` includes selection changes; partial imports select no comparison skill when no groups exist.
+  - `app/lib/src/planner/planner_state.dart`, `planner_commands.dart`, `support_replacement_preview.dart`, and `app/lib/src/ui/psc_mvp_screen.dart`: made selected skill optional, guarded comparison/presentation paths, and showed no-comparison-skill state with comparisons disabled.
+  - `app/lib/src/save/planner_save_codec.dart`: persisted optional skill selection and slot `itemUnavailable`, while decoding older saves without the optional slot field.
+  - `app/lib/src/planner/pob2_xml_importer.dart`: explicit `itemId="0"` stays known-empty; missing/unresolved slot content is unavailable with partial gear coverage.
+  - Added fixtures and importer/workflow/widget/save regressions for absent and known-empty skills, unknown vs empty slots, and selection-only Reopen/source-switch prompting.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P04/save/importer tests -> 27 passed.
+  - Full `flutter test` without runtime env -> 126 passed, 10 skipped.
+- Fixes and reasons: All three review findings fixed; optional selection and slot state are persisted with backward-compatible save decoding.

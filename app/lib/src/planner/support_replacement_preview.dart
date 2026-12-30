@@ -220,11 +220,13 @@ final class PlannerPreviewService {
     if (requestIdPrefix.trim().isEmpty) {
       throw const PlannerPreviewException('requestIdPrefix must not be empty.');
     }
-    if (edit.skillGroupId != state.selectedSkillGroupId) {
+    final selectedSkillGroupId = state.selectedSkillGroupId;
+    if (selectedSkillGroupId == null ||
+        edit.skillGroupId != selectedSkillGroupId) {
       throw PlannerPreviewException(
         'Replacement target group "${edit.skillGroupId.value}" does not '
         'match the selected comparison skill group '
-        '"${state.selectedSkillGroupId.value}".',
+        '"${selectedSkillGroupId?.value ?? 'none'}".',
       );
     }
     final target = targetRevision ?? state.working;

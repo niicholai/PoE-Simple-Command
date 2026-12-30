@@ -69,7 +69,7 @@ void main() {
       final referenceXml = initialState.reference.revision.input.xml;
       final originalXml = initialState.working.input.xml;
       final originalWorking = initialState.working;
-      final selectedGroupId = initialState.selectedSkillGroupId;
+      final selectedGroupId = initialState.selectedSkillGroupId!;
       final previewService = PlannerPreviewService(engine: engine);
 
       final firstPreview = await previewService.previewSupportReplacement(
@@ -192,7 +192,7 @@ void main() {
     test('rejects stale reviewed revisions and changed calculation input without changing history', () async {
       final engine = _StubEngine();
       final initialState = _fixtureState();
-      final selectedGroupId = initialState.selectedSkillGroupId;
+      final selectedGroupId = initialState.selectedSkillGroupId!;
       final previewService = PlannerPreviewService(engine: engine);
       final preview = await previewService.previewSupportReplacement(
         state: initialState,
@@ -275,7 +275,7 @@ void main() {
         final engine = _StubEngine();
         final initialState = _fixtureState();
         final referenceXml = initialState.reference.revision.input.xml;
-        final selectedGroupId = initialState.selectedSkillGroupId;
+        final selectedGroupId = initialState.selectedSkillGroupId!;
         final previewService = PlannerPreviewService(engine: engine);
         final firstPreview = await previewService.previewSupportReplacement(
           state: initialState,
@@ -500,7 +500,7 @@ void main() {
           .previewSupportReplacement(
             state: stateA,
             edit: ReplaceSupportEdit(
-              skillGroupId: stateA.selectedSkillGroupId,
+              skillGroupId: stateA.selectedSkillGroupId!,
               replacedSupportId: _persistenceId,
               replacement: _template(
                 stateA,

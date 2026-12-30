@@ -229,6 +229,7 @@ final class EquipmentSlot {
     this.itemId,
     this.itemName,
     this.itemText,
+    this.itemUnavailable = false,
   }) {
     if (displayLabel.trim().isEmpty) {
       throw const PlannerModelException('slot displayLabel must not be empty.');
@@ -250,6 +251,7 @@ final class EquipmentSlot {
   final String? itemId;
   final String? itemName;
   final String? itemText;
+  final bool itemUnavailable;
 }
 
 final class CharacterDetails {
@@ -399,7 +401,7 @@ final class PlannerState {
   PlannerState({
     required this.reference,
     required this.working,
-    required this.selectedSkillGroupId,
+    this.selectedSkillGroupId,
     required this.scenario,
     required this.engine,
     required this.gameData,
@@ -415,7 +417,7 @@ final class PlannerState {
   factory PlannerState.fromReference({
     required ImportedReference reference,
     required RevisionId workingId,
-    required SkillGroupId selectedSkillGroupId,
+    SkillGroupId? selectedSkillGroupId,
     required Scenario scenario,
     required EngineVersion engine,
     required GameDataVersion gameData,
@@ -438,7 +440,7 @@ final class PlannerState {
 
   final ImportedReference reference;
   final PlannerRevision working;
-  final SkillGroupId selectedSkillGroupId;
+  final SkillGroupId? selectedSkillGroupId;
   final Scenario scenario;
   final EngineVersion engine;
   final GameDataVersion gameData;
@@ -463,10 +465,16 @@ final class PlannerState {
     required String requestId,
     String? buildRevision,
   }) {
-    final group = revision.snapshot.findSkillGroup(selectedSkillGroupId);
+    final selectedGroupId = selectedSkillGroupId;
+    if (selectedGroupId == null) {
+      throw const PlannerModelException(
+        'No comparison skill group is selected.',
+      );
+    }
+    final group = revision.snapshot.findSkillGroup(selectedGroupId);
     if (group == null) {
       throw PlannerModelException(
-        'selected skill group "${selectedSkillGroupId.value}" is not '
+        'selected skill group "${selectedGroupId.value}" is not '
         'available in revision "${revision.id.value}".',
       );
     }

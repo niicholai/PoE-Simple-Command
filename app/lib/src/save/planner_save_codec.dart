@@ -26,7 +26,7 @@ final class PlannerSaveCodec {
       'state': <String, Object?>{
         'reference': _encodeImportedReference(state.reference),
         'working': _encodeRevision(state.working),
-        'selectedSkillGroupId': state.selectedSkillGroupId.value,
+        'selectedSkillGroupId': state.selectedSkillGroupId?.value,
         'scenario': state.scenario.toJson(),
         'engine': state.engine.toJson(),
         'gameData': state.gameData.toJson(),
@@ -97,17 +97,22 @@ final class PlannerSaveCodec {
       _asMap(_required(stateMap, 'working', 'state'), 'state.working'),
       'state.working',
     );
-    final selectedSkillGroupId = SkillGroupId(
-      _asNonEmptyString(
-        _required(stateMap, 'selectedSkillGroupId', 'state'),
-        'state.selectedSkillGroupId',
-      ),
-    );
-    if (workingRevision.snapshot.findSkillGroup(selectedSkillGroupId) == null) {
-      throw SaveFormatException(
-        'Selected skill group "${selectedSkillGroupId.value}" is not present '
-        'in the saved working revision.',
+    SkillGroupId? selectedSkillGroupId;
+    final rawSelectedSkillGroupId = stateMap['selectedSkillGroupId'];
+    if (rawSelectedSkillGroupId != null) {
+      selectedSkillGroupId = SkillGroupId(
+        _asNonEmptyString(
+          rawSelectedSkillGroupId,
+          'state.selectedSkillGroupId',
+        ),
       );
+      if (workingRevision.snapshot.findSkillGroup(selectedSkillGroupId) ==
+          null) {
+        throw SaveFormatException(
+          'Selected skill group "${selectedSkillGroupId.value}" is not present '
+          'in the saved working revision.',
+        );
+      }
     }
 
     try {
@@ -195,6 +200,7 @@ Map<String, Object?> _encodeSnapshot(CharacterSnapshot snapshot) {
             'itemId': slot.itemId,
             'itemName': slot.itemName,
             'itemText': slot.itemText,
+            'itemUnavailable': slot.itemUnavailable,
           },
         )
         .toList(growable: false),
@@ -300,6 +306,12 @@ CharacterSnapshot _decodeSnapshot(Map<String, Object?> map, String path) {
         itemId: _asNullableNonEmptyString(slotMap, 'itemId', slotPath),
         itemName: _asNullableNonEmptyString(slotMap, 'itemName', slotPath),
         itemText: _asNullableString(slotMap, 'itemText', slotPath),
+        itemUnavailable: slotMap.containsKey('itemUnavailable')
+            ? _asBool(
+                _required(slotMap, 'itemUnavailable', slotPath),
+                '$slotPath.itemUnavailable',
+              )
+            : false,
       ),
     );
   }

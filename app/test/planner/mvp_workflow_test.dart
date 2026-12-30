@@ -122,7 +122,7 @@ void main() {
         DateTime.utc(2026, 12, 30, 12),
       );
       final selectedGroup = plan.working.snapshot.findSkillGroup(
-        plan.selectedSkillGroupId,
+        plan.selectedSkillGroupId!,
       )!;
       expect(selectedGroup.activeSkill.displayName, 'Essence Drain');
       expect(selectedGroup.index, 3);

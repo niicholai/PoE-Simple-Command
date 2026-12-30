@@ -353,5 +353,90 @@ void main() {
       expect(corruptMainRepository.listSaves().single.id, saved.id);
       expect(corruptMainRepository.open(saved.id).name, 'Backup Plan');
     });
+
+    test('round-trips no-skill plans and distinct slot states', () {
+      final unknownImported = const Pob2XmlImporter().importFile(
+        'test/fixtures/pob2_import_unknown_slot_fixture.xml',
+        importedAt: DateTime.utc(2026, 12, 30, 12),
+      );
+      final unknownState = PlannerState.fromReference(
+        reference: unknownImported.reference,
+        workingId: RevisionId('working-1'),
+        selectedSkillGroupId: unknownImported.selectedSkillGroupId,
+        scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+        engine: EngineVersion('0.28.1'),
+        gameData: GameDataVersion('1_0'),
+      );
+      final noSkillsImported = const Pob2XmlImporter().importFile(
+        'test/fixtures/pob2_import_no_skills_fixture.xml',
+        importedAt: DateTime.utc(2026, 12, 30, 12),
+      );
+      final noSkillsState = PlannerState.fromReference(
+        reference: noSkillsImported.reference,
+        workingId: RevisionId('working-1'),
+        selectedSkillGroupId: null,
+        scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+        engine: EngineVersion('0.28.1'),
+        gameData: GameDataVersion('1_0'),
+      );
+      final repository = PlannerSaveRepository(directory: tempDir);
+
+      final unknownSave = repository.saveNew(
+        name: 'Unknown Slot Plan',
+        state: unknownState,
+      );
+      final noSkillsSave = repository.saveNew(
+        name: 'No Skills Plan',
+        state: noSkillsState,
+      );
+
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final reopenedUnknown = freshRepository.open(unknownSave.id).state;
+      final unknownSlot = reopenedUnknown.working.snapshot.findSlot(
+        SlotId('slot-1'),
+      )!;
+      final emptySlot = reopenedUnknown.working.snapshot.findSlot(
+        SlotId('slot-2'),
+      )!;
+      expect(unknownSlot.itemId, isNull);
+      expect(unknownSlot.itemUnavailable, isTrue);
+      expect(emptySlot.itemId, isNull);
+      expect(emptySlot.itemUnavailable, isFalse);
+      expect(
+        freshRepository.open(noSkillsSave.id).state.selectedSkillGroupId,
+        isNull,
+      );
+    });
+
+    test('decodes existing save documents without optional slot fields', () {
+      final state = _fixtureState();
+      final document = PlannerSaveCodec.encodeDocument(
+        id: SaveId('legacy-save'),
+        name: 'Legacy Plan',
+        savedAt: DateTime.utc(2026, 12, 30, 15),
+        state: state,
+      );
+      final stateMap = document['state']! as Map<String, Object?>;
+      final referenceMap = stateMap['reference']! as Map<String, Object?>;
+      final revisionMap = referenceMap['revision']! as Map<String, Object?>;
+      final snapshotMap = revisionMap['snapshot']! as Map<String, Object?>;
+      final slots = snapshotMap['slots']! as List<Object?>;
+      for (final slot in slots) {
+        (slot! as Map<String, Object?>).remove('itemUnavailable');
+      }
+      final json = jsonDecode(jsonEncode(document));
+      final decoded = PlannerSaveCodec.decodeDocument(
+        json,
+        expectedId: SaveId('legacy-save'),
+      );
+
+      expect(decoded.state.selectedSkillGroupId, state.selectedSkillGroupId);
+      expect(
+        decoded.state.working.snapshot.slots.every(
+          (slot) => !slot.itemUnavailable,
+        ),
+        isTrue,
+      );
+    });
   });
 }

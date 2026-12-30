@@ -290,9 +290,10 @@ class _Header extends StatelessWidget {
     final theme = Theme.of(context);
     final plan = state.plan;
     final snapshot = plan?.working.snapshot;
-    final group = plan?.working.snapshot.findSkillGroup(
-      plan.selectedSkillGroupId,
-    );
+    final selectedGroupId = plan?.selectedSkillGroupId;
+    final group = selectedGroupId == null || snapshot == null
+        ? null
+        : snapshot.findSkillGroup(selectedGroupId);
     final ascendancy = snapshot?.character?.ascendancyName;
     final buildName = <String>[
       if (group != null) group.activeSkill.displayName,
@@ -882,9 +883,10 @@ class _SourcePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final plan = state.plan!;
     final provenance = plan.reference.provenance;
-    final group = plan.working.snapshot.findSkillGroup(
-      plan.selectedSkillGroupId,
-    )!;
+    final selectedGroupId = plan.selectedSkillGroupId;
+    final group = selectedGroupId == null
+        ? null
+        : plan.working.snapshot.findSkillGroup(selectedGroupId);
     final coverage = SourceSection.values
         .map(
           (section) =>
@@ -923,13 +925,16 @@ class _SourcePanel extends StatelessWidget {
         ),
         _InfoRow(
           label: 'Selected skill',
-          value:
-              '${group.activeSkill.displayName} '
-              '(skill group ${group.index})',
+          value: group == null
+              ? 'No comparison skill selected'
+              : '${group.activeSkill.displayName} '
+                    '(skill group ${group.index})',
         ),
         _InfoRow(
           label: 'Support gems',
-          value: group.supports.isEmpty
+          value: group == null
+              ? 'Comparison unavailable'
+              : group.supports.isEmpty
               ? 'No supports'
               : group.supports.map((gem) => gem.displayName).join(', '),
         ),
@@ -1081,24 +1086,9 @@ class _GearSlotTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = ValueKey<String>('gear-slot-${slot.id.value}');
-    if (slot.itemId == null) {
-      return Container(
-        key: key,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Text(
-                slot.displayLabel,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-            const Text('Empty slot', style: TextStyle(color: pscSecondary)),
-          ],
-        ),
-      );
-    }
-    if (slot.itemName == null || slot.itemText == null) {
+    if (slot.itemUnavailable ||
+        (slot.itemId != null &&
+            (slot.itemName == null || slot.itemText == null))) {
       return Container(
         key: key,
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1114,10 +1104,29 @@ class _GearSlotTile extends StatelessWidget {
             Expanded(
               flex: 2,
               child: Text(
-                'Item details unavailable (item id ${slot.itemId})',
+                slot.itemId == null
+                    ? 'Slot content unavailable (item id missing)'
+                    : 'Item details unavailable (item id ${slot.itemId})',
                 style: const TextStyle(color: pscSecondary),
               ),
             ),
+          ],
+        ),
+      );
+    }
+    if (slot.itemId == null) {
+      return Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                slot.displayLabel,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const Text('Empty slot', style: TextStyle(color: pscSecondary)),
           ],
         ),
       );
@@ -1170,7 +1179,7 @@ class _SkillGroupInspectionSection extends StatelessWidget {
 
   final CharacterSnapshot snapshot;
   final CoverageStatus coverage;
-  final SkillGroupId selectedGroupId;
+  final SkillGroupId? selectedGroupId;
   final ValueChanged<String> onSelectGroup;
   final bool compact;
 
@@ -1190,14 +1199,15 @@ class _SkillGroupInspectionSection extends StatelessWidget {
         style: TextStyle(color: pscSecondary),
       );
     } else {
-      final activeGroup = snapshot.findSkillGroup(selectedGroupId);
+      final selectedId = selectedGroupId;
+      final activeGroup = selectedId == null
+          ? null
+          : snapshot.findSkillGroup(selectedId);
       body = Column(
         children: <Widget>[
           for (final group in <SkillGroupSnapshot>[
             ?activeGroup,
-            ...snapshot.skillGroups.where(
-              (group) => group.id != selectedGroupId,
-            ),
+            ...snapshot.skillGroups.where((group) => group.id != selectedId),
           ])
             _SkillGroupCard(
               group: group,
@@ -1414,12 +1424,23 @@ class _ReplacementPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final target = state.selectedTarget;
     final replacement = state.selectedReplacement;
+    final hasSelectedSkill = state.plan?.selectedSkillGroupId != null;
     final canPreview = !state.isBusy && target != null && replacement != null;
     return _Panel(
       key: const Key('replacement-panel'),
       title: 'Support replacement',
       children: <Widget>[
-        if (state.targetChoices.isEmpty || state.replacementChoices.isEmpty)
+        if (!hasSelectedSkill)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              'No comparison skill is selected. Select a skill group with a '
+              'supported active skill to enable comparisons.',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          )
+        else if (state.targetChoices.isEmpty ||
+            state.replacementChoices.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: Text(
@@ -1575,10 +1596,13 @@ class _PreviewPanel extends StatelessWidget {
     final plan = state.plan!;
     final preview = state.preview!;
     final group = plan.working.snapshot.findSkillGroup(
-      plan.selectedSkillGroupId,
-    )!;
+      preview.edit.skillGroupId,
+    );
     final replacedName =
-        _supportName(group.supports, preview.edit.replacedSupportId) ??
+        _supportName(
+          group?.supports ?? const <SkillGemSnapshot>[],
+          preview.edit.replacedSupportId,
+        ) ??
         preview.edit.replacedSupportId.value;
     final replacementName = preview.edit.replacement.displayName;
     return Column(
@@ -1593,7 +1617,10 @@ class _PreviewPanel extends StatelessWidget {
               label: 'Replacement',
               value: '$replacedName -> $replacementName',
             ),
-            _ContextChip(label: 'Skill', value: group.activeSkill.displayName),
+            _ContextChip(
+              label: 'Skill',
+              value: group?.activeSkill.displayName ?? 'Unknown',
+            ),
             _ContextChip(
               label: 'Scenario',
               value:

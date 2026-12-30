@@ -90,6 +90,7 @@ final class MvpWorkflowState {
     this.currentSave,
     this.history = const PlannerEditHistory(),
     this.cleanWorkingRevisionId,
+    this.cleanSelectedSkillGroupId,
     this.pendingSourceSwitch,
     this.pendingReopenSaveId,
     this.pendingShareCode,
@@ -108,6 +109,7 @@ final class MvpWorkflowState {
   final SavedPlanSummary? currentSave;
   final PlannerEditHistory history;
   final RevisionId? cleanWorkingRevisionId;
+  final SkillGroupId? cleanSelectedSkillGroupId;
   final PlannerSourceOption? pendingSourceSwitch;
   final SaveId? pendingReopenSaveId;
   final String? pendingShareCode;
@@ -124,7 +126,8 @@ final class MvpWorkflowState {
     if (currentPlan == null) {
       return false;
     }
-    return cleanWorkingRevisionId != currentPlan.working.id;
+    return cleanWorkingRevisionId != currentPlan.working.id ||
+        cleanSelectedSkillGroupId != currentPlan.selectedSkillGroupId;
   }
 
   SupportChoice? get selectedTarget {
@@ -167,6 +170,7 @@ final class MvpWorkflowState {
     Object? currentSave = _unset,
     Object? history = _unset,
     Object? cleanWorkingRevisionId = _unset,
+    Object? cleanSelectedSkillGroupId = _unset,
     Object? pendingSourceSwitch = _unset,
     Object? pendingReopenSaveId = _unset,
     Object? pendingShareCode = _unset,
@@ -211,6 +215,9 @@ final class MvpWorkflowState {
       cleanWorkingRevisionId: identical(cleanWorkingRevisionId, _unset)
           ? this.cleanWorkingRevisionId
           : cleanWorkingRevisionId as RevisionId?,
+      cleanSelectedSkillGroupId: identical(cleanSelectedSkillGroupId, _unset)
+          ? this.cleanSelectedSkillGroupId
+          : cleanSelectedSkillGroupId as SkillGroupId?,
       pendingSourceSwitch: identical(pendingSourceSwitch, _unset)
           ? this.pendingSourceSwitch
           : pendingSourceSwitch as PlannerSourceOption?,
@@ -465,6 +472,7 @@ final class MvpWorkflow {
         savedPlans: savedPlans,
         currentSave: record.summary,
         cleanWorkingRevisionId: plan.working.id,
+        cleanSelectedSkillGroupId: plan.selectedSkillGroupId,
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
         pendingShareCode: null,
@@ -597,12 +605,7 @@ final class MvpWorkflow {
     if (selectedSkillGroupId == null ||
         imported.snapshot.findSkillGroup(selectedSkillGroupId) == null) {
       final groups = imported.snapshot.skillGroups;
-      if (groups.isEmpty) {
-        throw const Pob2ImportException(
-          'No usable selected skill group was found in this PoB2 file.',
-        );
-      }
-      selectedSkillGroupId = groups.first.id;
+      selectedSkillGroupId = groups.isEmpty ? null : groups.first.id;
     }
     final plan = PlannerState.fromReference(
       reference: imported.reference,
@@ -623,6 +626,7 @@ final class MvpWorkflow {
       savedPlans: _state.savedPlans,
       currentSave: null,
       cleanWorkingRevisionId: plan.working.id,
+      cleanSelectedSkillGroupId: plan.selectedSkillGroupId,
     );
   }
 
@@ -745,6 +749,7 @@ final class MvpWorkflow {
         savedPlans: savedPlans,
         currentSave: record.summary,
         cleanWorkingRevisionId: plan.working.id,
+        cleanSelectedSkillGroupId: plan.selectedSkillGroupId,
         error: null,
       );
     } on SaveException catch (error) {
@@ -813,6 +818,7 @@ final class MvpWorkflow {
         savedPlans: savedPlans,
         currentSave: record.summary,
         cleanWorkingRevisionId: record.state.working.id,
+        cleanSelectedSkillGroupId: record.state.selectedSkillGroupId,
       );
     } on Pob2ImportException catch (error) {
       _setLoadFailure(error.message);
@@ -867,16 +873,20 @@ final class MvpWorkflow {
     }
     final state = _state;
     final plan = state.plan;
+    final selectedSkillGroupId = plan?.selectedSkillGroupId;
     final target = state.selectedTarget;
     final replacement = state.selectedReplacement;
-    if (plan == null || target == null || replacement == null) {
+    if (plan == null ||
+        selectedSkillGroupId == null ||
+        target == null ||
+        replacement == null) {
       _state = state.copyWith(
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.calculationFailed,
           title: 'Preview unavailable',
           message:
-              'Select a support to replace and an imported replacement support '
-              'before previewing.',
+              'Select a comparison skill group and a support to replace with '
+              'an imported replacement support before previewing.',
         ),
       );
       _notify();
@@ -898,7 +908,7 @@ final class MvpWorkflow {
       final preview = await service.previewSupportReplacement(
         state: plan,
         edit: ReplaceSupportEdit(
-          skillGroupId: plan.selectedSkillGroupId,
+          skillGroupId: selectedSkillGroupId,
           replacedSupportId: target.supportId,
           replacement: replacement.template,
         ),
@@ -938,7 +948,8 @@ final class MvpWorkflow {
     final state = _state;
     final plan = state.plan;
     final preview = state.preview;
-    if (plan == null || preview == null) {
+    final selectedSkillGroupId = plan?.selectedSkillGroupId;
+    if (plan == null || preview == null || selectedSkillGroupId == null) {
       _setEditFailure(
         'Apply failed',
         'Preview a replacement before applying an edit.',
@@ -947,9 +958,7 @@ final class MvpWorkflow {
       return;
     }
     try {
-      final group = plan.working.snapshot.findSkillGroup(
-        plan.selectedSkillGroupId,
-      );
+      final group = plan.working.snapshot.findSkillGroup(selectedSkillGroupId);
       final replacedName = _supportDisplayName(
         group?.supports ?? const <SkillGemSnapshot>[],
         preview.edit.replacedSupportId,
@@ -1062,7 +1071,16 @@ final class MvpWorkflow {
 
   _BuiltChoices _buildChoices(PlannerState plan) {
     final snapshot = plan.working.snapshot;
-    final group = snapshot.findSkillGroup(plan.selectedSkillGroupId);
+    final selectedSkillGroupId = plan.selectedSkillGroupId;
+    if (selectedSkillGroupId == null) {
+      return const _BuiltChoices(
+        targets: <SupportChoice>[],
+        selectedTargetId: null,
+        replacements: <SupportChoice>[],
+        selectedReplacementGemId: null,
+      );
+    }
+    final group = snapshot.findSkillGroup(selectedSkillGroupId);
     if (group == null) {
       throw const Pob2ImportException(
         'The imported build is missing its selected skill group.',

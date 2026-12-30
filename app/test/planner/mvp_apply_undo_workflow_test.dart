@@ -67,7 +67,7 @@ void main() {
       expect(workflow.canUndoEdit, isTrue);
       expect(
         workflow.state.plan!.working.snapshot
-            .findSkillGroup(workflow.state.plan!.selectedSkillGroupId)!
+            .findSkillGroup(workflow.state.plan!.selectedSkillGroupId!)!
             .supports
             .map((gem) => gem.displayName)
             .toList(),
@@ -84,7 +84,7 @@ void main() {
       expect(workflow.canUndoEdit, isFalse);
       expect(
         workflow.state.plan!.working.snapshot
-            .findSkillGroup(workflow.state.plan!.selectedSkillGroupId)!
+            .findSkillGroup(workflow.state.plan!.selectedSkillGroupId!)!
             .supports
             .map((gem) => gem.displayName)
             .toList(),

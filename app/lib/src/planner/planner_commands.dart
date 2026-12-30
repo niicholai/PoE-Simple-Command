@@ -188,12 +188,16 @@ final class PlannerWorkspace {
         'revision. Re-preview before applying.',
       );
     }
-    final selectedGroup = working.snapshot.findSkillGroup(
-      state.selectedSkillGroupId,
-    );
+    final selectedSkillGroupId = state.selectedSkillGroupId;
+    if (selectedSkillGroupId == null) {
+      throw const PlannerCommandValidationException(
+        'No comparison skill group is selected.',
+      );
+    }
+    final selectedGroup = working.snapshot.findSkillGroup(selectedSkillGroupId);
     if (selectedGroup == null) {
       throw PlannerCommandValidationException(
-        'Selected skill group "${state.selectedSkillGroupId.value}" is not '
+        'Selected skill group "${selectedSkillGroupId.value}" is not '
         'available in working revision "${working.id.value}".',
       );
     }
@@ -270,13 +274,11 @@ final class PlannerWorkspace {
         'supported.',
       );
     }
-    final candidateGroup = candidate.snapshot.findSkillGroup(
-      state.selectedSkillGroupId,
-    );
+    final candidateGroup = candidate.snapshot.findSkillGroup(selectedGroup.id);
     if (candidateGroup == null) {
       throw PlannerCommandValidationException(
         'Candidate revision is missing the selected skill group '
-        '"${state.selectedSkillGroupId.value}".',
+        '"${selectedGroup.id.value}".',
       );
     }
     if (candidateGroup.index != candidateRequest.skillGroup.index) {
@@ -303,9 +305,7 @@ final class PlannerWorkspace {
         cause: error,
       );
     }
-    final importedGroup = imported.snapshot.findSkillGroup(
-      state.selectedSkillGroupId,
-    );
+    final importedGroup = imported.snapshot.findSkillGroup(selectedGroup.id);
     if (importedGroup == null) {
       throw const PlannerCommandValidationException(
         'Candidate input XML is missing the selected skill group.',
