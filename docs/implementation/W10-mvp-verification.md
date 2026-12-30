@@ -2,7 +2,7 @@
 
 Date: 2026-12-30
 
-Status: Verification complete; ready for lead engineer Phase 1 review and sign-off.
+Status: W10 passed lead engineer review on 2026-12-30. Phase 1 is signed off.
 
 ## Pinned build and fixture
 
@@ -31,7 +31,7 @@ flutter test
 flutter build windows
 ```
 
-Real manual workflow launch (separate local save directory for smoke evidence):
+From the repository root, launch the Windows release with a separate local save directory:
 
 ```powershell
 $env:PSC_POB2_RUNTIME = "C:\Users\Niicholai\develop\pob2\v0.28.1"
@@ -81,8 +81,8 @@ Save/reopen result:
 
 Observed single-preview latency:
 
-- Measured in the Windows app from clicking **Preview replacement** until both sequential local LuaJIT evaluations exited (the result panel was captured immediately after): `4.43 s` on the first run and `4.35 s` on the reopened run (`maxConcurrentLuajit=1`; two LuaJIT processes per preview for baseline and candidate).
-- This is one observed local measurement on the Windows 11 development machine; the release performance threshold across minimal/complex builds remains a later benchmark decision.
+- Observed approximately `4.43 s` on the first run and `4.35 s` after reopen. The local Windows script started timing at the preview click and polled for LuaJIT process exit. It observed two processes per preview, with at most one running at a time. The result panel was captured after polling finished.
+- These timings estimate calculator completion on the Windows 11 development machine. Release performance thresholds across minimal and complex builds remain a later benchmark decision.
 
 Import failure walkthrough:
 
@@ -108,6 +108,12 @@ Screenshots and saved smoke file are kept outside version control under `C:\User
 - [x] Save, close, reopen, and repeat the comparison with the same context reproduces the result.
 - [x] Malformed import failure preserves the active plan and leaves it usable.
 - [x] Flutter analysis, full tests, Windows build, and real manual workflow checked.
-- [ ] Lead engineer Phase 1 sign-off (requested; reviewer decision).
+- [x] Lead engineer Phase 1 sign-off for W10 commit `07d7c17`.
 
-No product code changes were needed for W10; the verification found no failed checks requiring a focused fix.
+## Lead engineer review
+
+The pinned fixture hash, Windows captures, PoB2 desktop captures, and saved-plan metadata support the Phase 1 exit. PSC displayed `56.844` to `29.425` Hit DPS and `12` to `10` Mana Cost for the Essence Drain support swap. PoB2 desktop displayed `56.8` to `29.4` Hit DPS and the same Mana Cost. Reopening restored the selected skill and Pinnacle level 82 context, and the comparison reproduced both deltas and the candidate revision. The malformed-import captures show the active save and source retained and the preview available afterward.
+
+Independent checks passed on `07d7c17`: formatting reported zero changes, Flutter analysis reported no issues, all 71 tests passed with the pinned and legacy PoB2 fixtures enabled, and the Windows release build succeeded.
+
+The owner can authorize [P01, Add shared apply and undo](02-planner.md#p01-add-shared-apply-and-undo), as the next packet.

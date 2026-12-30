@@ -297,3 +297,9 @@
   - Import failure walkthrough: real picker selected malformed local XML; app showed `Import failed` / `Malformed PoB2 XML: ">" expected`; saved plan, source, preview result, and current save stayed visible; re-running preview produced the same values.
   - Local evidence outside repo under `C:\Users\Niicholai\develop\pob2\w10-smoke\` plus W07 desktop before/after screenshots.
 - Fixes and reasons: None. This is the Phase 1 exit checkpoint; awaiting lead engineer review/sign-off before the next phase is started.
+
+### 2026-12-30 follow-up. W10 lead engineer review
+
+- W10 passed review on commit `07d7c17`. Phase 1 is signed off.
+- Independently confirmed the fixture hash, desktop rounding, saved context, reproduced preview, and malformed-import recovery from the local artifacts. Formatting, Flutter analysis, all 71 tests with PoB2 enabled, and the Windows release build passed on rerun.
+- The [W10 verification record](docs/implementation/W10-mvp-verification.md#lead-engineer-review) records the decision. P01, Add shared apply and undo, is ready for the owner's approval.
