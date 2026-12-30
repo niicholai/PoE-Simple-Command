@@ -390,3 +390,8 @@
   - Full `flutter test` without runtime env -> 84 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 94 passed.
   - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
 - Fixes and reasons: None. Guide/new-plan routes remain disabled with explanations until P05/P09; dirty state tracks working revisions relative to the last imported/saved clean revision and does not include uncommitted preview selections.
+
+### 2026-12-30 follow-up. P02 lead engineer review
+
+- Reviewed `8b17b01`. Formatting, Flutter analysis, all 14 focused tests, all 94 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
+- P02 needs two corrections before P03. Reopen bypasses the dirty-state prompt, and an interrupted save update leaves the last readable version unavailable to the repository. See the [P02 review](docs/implementation/P02-source-switching.md#lead-engineer-review) for reproductions and required regressions.
