@@ -1,0 +1,482 @@
+import '../calculator/calculator_contract.dart';
+import '../calculator/calculator_engine.dart';
+import '../calculator/process_calculator_engine.dart';
+import 'pob2_xml_importer.dart';
+import 'planner_state.dart';
+import 'support_replacement_preview.dart';
+
+typedef Pob2FilePickerCallback = Future<String?> Function();
+
+enum MvpWorkflowPhase { idle, importing, previewing }
+
+enum MvpWorkflowErrorKind { importFailed, calculationFailed }
+
+final class MvpWorkflowError {
+  const MvpWorkflowError({
+    required this.kind,
+    required this.title,
+    required this.message,
+  });
+
+  final MvpWorkflowErrorKind kind;
+  final String title;
+  final String message;
+}
+
+final class SupportChoice {
+  const SupportChoice({
+    required this.supportId,
+    required this.gemId,
+    required this.displayName,
+    required this.template,
+  });
+
+  final GemId supportId;
+  final String gemId;
+  final String displayName;
+  final SupportGemTemplate template;
+}
+
+const Object _unset = Object();
+
+final class MvpWorkflowState {
+  const MvpWorkflowState({
+    this.plan,
+    this.selectedPath,
+    this.targetChoices = const <SupportChoice>[],
+    this.selectedTargetSupportId,
+    this.replacementChoices = const <SupportChoice>[],
+    this.selectedReplacementGemId,
+    this.preview,
+    this.phase = MvpWorkflowPhase.idle,
+    this.error,
+  });
+
+  final PlannerState? plan;
+  final String? selectedPath;
+  final List<SupportChoice> targetChoices;
+  final String? selectedTargetSupportId;
+  final List<SupportChoice> replacementChoices;
+  final String? selectedReplacementGemId;
+  final SupportReplacementPreview? preview;
+  final MvpWorkflowPhase phase;
+  final MvpWorkflowError? error;
+
+  bool get isBusy => phase != MvpWorkflowPhase.idle;
+
+  SupportChoice? get selectedTarget {
+    final key = selectedTargetSupportId;
+    if (key == null) {
+      return null;
+    }
+    for (final choice in targetChoices) {
+      if (choice.supportId.value == key) {
+        return choice;
+      }
+    }
+    return null;
+  }
+
+  SupportChoice? get selectedReplacement {
+    final key = selectedReplacementGemId;
+    if (key == null) {
+      return null;
+    }
+    for (final choice in replacementChoices) {
+      if (choice.gemId == key) {
+        return choice;
+      }
+    }
+    return null;
+  }
+
+  MvpWorkflowState copyWith({
+    Object? plan = _unset,
+    Object? selectedPath = _unset,
+    Object? targetChoices = _unset,
+    Object? selectedTargetSupportId = _unset,
+    Object? replacementChoices = _unset,
+    Object? selectedReplacementGemId = _unset,
+    Object? preview = _unset,
+    MvpWorkflowPhase? phase,
+    Object? error = _unset,
+  }) {
+    return MvpWorkflowState(
+      plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
+      selectedPath: identical(selectedPath, _unset)
+          ? this.selectedPath
+          : selectedPath as String?,
+      targetChoices: identical(targetChoices, _unset)
+          ? this.targetChoices
+          : List<SupportChoice>.unmodifiable(
+              targetChoices as List<SupportChoice>,
+            ),
+      selectedTargetSupportId: identical(selectedTargetSupportId, _unset)
+          ? this.selectedTargetSupportId
+          : selectedTargetSupportId as String?,
+      replacementChoices: identical(replacementChoices, _unset)
+          ? this.replacementChoices
+          : List<SupportChoice>.unmodifiable(
+              replacementChoices as List<SupportChoice>,
+            ),
+      selectedReplacementGemId: identical(selectedReplacementGemId, _unset)
+          ? this.selectedReplacementGemId
+          : selectedReplacementGemId as String?,
+      preview: identical(preview, _unset)
+          ? this.preview
+          : preview as SupportReplacementPreview?,
+      phase: phase ?? this.phase,
+      error: identical(error, _unset) ? this.error : error as MvpWorkflowError?,
+    );
+  }
+}
+
+final class MvpWorkflow {
+  MvpWorkflow({
+    required this.pickFile,
+    required this.engineProvider,
+    this.importer = const Pob2XmlImporter(),
+    DateTime Function()? clock,
+    Scenario? scenario,
+    EngineVersion? engine,
+    GameDataVersion? gameData,
+  }) : _clock = clock ?? DateTime.now,
+       scenario = scenario ?? Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+       engine = engine ?? EngineVersion('0.28.1'),
+       gameData = gameData ?? GameDataVersion('1_0');
+
+  final Pob2FilePickerCallback pickFile;
+  final CalculatorEngine Function() engineProvider;
+  final Pob2XmlImporter importer;
+  final DateTime Function() _clock;
+  final Scenario scenario;
+  final EngineVersion engine;
+  final GameDataVersion gameData;
+
+  final List<void Function()> _listeners = <void Function()>[];
+  MvpWorkflowState _state = const MvpWorkflowState();
+  int _previewSequence = 0;
+
+  MvpWorkflowState get state => _state;
+
+  void addListener(void Function() listener) {
+    _listeners.add(listener);
+  }
+
+  void removeListener(void Function() listener) {
+    _listeners.remove(listener);
+  }
+
+  void dispose() {
+    _listeners.clear();
+  }
+
+  void _notify() {
+    for (final listener in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  Future<void> openFile() async {
+    if (_state.isBusy) {
+      return;
+    }
+    _state = _state.copyWith(phase: MvpWorkflowPhase.importing, error: null);
+    _notify();
+
+    String? path;
+    try {
+      path = await pickFile();
+    } catch (error) {
+      _state = _state.copyWith(
+        phase: MvpWorkflowPhase.idle,
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.importFailed,
+          title: 'Import failed',
+          message: 'Could not open the file picker: ${_describeError(error)}',
+        ),
+      );
+      _notify();
+      return;
+    }
+    if (path == null) {
+      _state = _state.copyWith(phase: MvpWorkflowPhase.idle);
+      _notify();
+      return;
+    }
+
+    try {
+      final imported = importer.importFile(path, importedAt: _clock().toUtc());
+      final selectedSkillGroupId = imported.selectedSkillGroupId;
+      if (selectedSkillGroupId == null) {
+        throw const Pob2ImportException(
+          'No verified selected skill group was found in this PoB2 file.',
+        );
+      }
+      final plan = PlannerState.fromReference(
+        reference: imported.reference,
+        workingId: RevisionId('working-1'),
+        selectedSkillGroupId: selectedSkillGroupId,
+        scenario: scenario,
+        engine: engine,
+        gameData: gameData,
+      );
+      final choices = _buildChoices(plan);
+      _state = MvpWorkflowState(
+        plan: plan,
+        selectedPath: path,
+        targetChoices: choices.targets,
+        selectedTargetSupportId: choices.selectedTargetId,
+        replacementChoices: choices.replacements,
+        selectedReplacementGemId: choices.selectedReplacementGemId,
+      );
+    } on Pob2ImportException catch (error) {
+      _setImportFailure(error.message);
+    } on PlannerModelException catch (error) {
+      _setImportFailure(error.message);
+    } catch (error) {
+      _setImportFailure(_describeError(error));
+    }
+    _notify();
+  }
+
+  void _setImportFailure(String message) {
+    _state = _state.copyWith(
+      phase: MvpWorkflowPhase.idle,
+      error: MvpWorkflowError(
+        kind: MvpWorkflowErrorKind.importFailed,
+        title: 'Import failed',
+        message: message,
+      ),
+    );
+  }
+
+  void selectTargetSupport(String supportId) {
+    if (_state.isBusy) {
+      return;
+    }
+    if (_state.selectedTargetSupportId == supportId) {
+      return;
+    }
+    if (!_state.targetChoices.any(
+      (choice) => choice.supportId.value == supportId,
+    )) {
+      return;
+    }
+    _state = _state.copyWith(selectedTargetSupportId: supportId, preview: null);
+    _notify();
+  }
+
+  void selectReplacementSupport(String gemId) {
+    if (_state.isBusy) {
+      return;
+    }
+    if (_state.selectedReplacementGemId == gemId) {
+      return;
+    }
+    if (!_state.replacementChoices.any((choice) => choice.gemId == gemId)) {
+      return;
+    }
+    _state = _state.copyWith(selectedReplacementGemId: gemId, preview: null);
+    _notify();
+  }
+
+  Future<void> previewSelectedReplacement() async {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    final target = state.selectedTarget;
+    final replacement = state.selectedReplacement;
+    if (plan == null || target == null || replacement == null) {
+      _state = state.copyWith(
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.calculationFailed,
+          title: 'Preview unavailable',
+          message:
+              'Select a support to replace and an imported replacement support '
+              'before previewing.',
+        ),
+      );
+      _notify();
+      return;
+    }
+
+    _previewSequence += 1;
+    final requestIdPrefix = 'mvp-preview-$_previewSequence';
+    _state = state.copyWith(
+      phase: MvpWorkflowPhase.previewing,
+      preview: null,
+      error: null,
+    );
+    _notify();
+
+    try {
+      final engine = engineProvider();
+      final service = PlannerPreviewService(engine: engine);
+      final preview = await service.previewSupportReplacement(
+        state: plan,
+        edit: ReplaceSupportEdit(
+          skillGroupId: plan.selectedSkillGroupId,
+          replacedSupportId: target.supportId,
+          replacement: replacement.template,
+        ),
+        requestIdPrefix: requestIdPrefix,
+      );
+      _state = _state.copyWith(
+        phase: MvpWorkflowPhase.idle,
+        preview: preview,
+        error: null,
+      );
+    } catch (error) {
+      _state = _state.copyWith(
+        phase: MvpWorkflowPhase.idle,
+        preview: null,
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.calculationFailed,
+          title: 'Calculation failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  _BuiltChoices _buildChoices(PlannerState plan) {
+    final snapshot = plan.working.snapshot;
+    final group = snapshot.findSkillGroup(plan.selectedSkillGroupId);
+    if (group == null) {
+      throw const Pob2ImportException(
+        'The imported build is missing its selected skill group.',
+      );
+    }
+    final targets = <SupportChoice>[];
+    for (final support in group.supports) {
+      try {
+        final template = SupportGemTemplate.fromSnapshot(support);
+        targets.add(
+          SupportChoice(
+            supportId: support.id,
+            gemId: template.gemId,
+            displayName: support.displayName,
+            template: template,
+          ),
+        );
+      } on PlannerPreviewException {
+        continue;
+      }
+    }
+
+    final excludedGemIds = <String>{
+      for (final support in group.supports) support.gemId ?? support.id.value,
+    };
+    final seenGemIds = <String>{};
+    final replacements = <SupportChoice>[];
+    for (final otherGroup in snapshot.skillGroups) {
+      if (otherGroup.id == group.id) {
+        continue;
+      }
+      for (final support in otherGroup.supports) {
+        final gemId = support.gemId;
+        if (gemId == null ||
+            excludedGemIds.contains(gemId) ||
+            seenGemIds.contains(gemId)) {
+          continue;
+        }
+        try {
+          final template = SupportGemTemplate.fromSnapshot(support);
+          seenGemIds.add(gemId);
+          replacements.add(
+            SupportChoice(
+              supportId: support.id,
+              gemId: template.gemId,
+              displayName: support.displayName,
+              template: template,
+            ),
+          );
+        } on PlannerPreviewException {
+          continue;
+        }
+      }
+    }
+
+    String? selectedTargetId;
+    for (final target in targets) {
+      if (target.gemId == _preferredTargetGemId) {
+        selectedTargetId = target.supportId.value;
+        break;
+      }
+    }
+    selectedTargetId ??= targets.isEmpty ? null : targets.first.supportId.value;
+
+    String? selectedReplacementGemId;
+    for (final replacement in replacements) {
+      if (replacement.gemId == _preferredReplacementGemId) {
+        selectedReplacementGemId = replacement.gemId;
+        break;
+      }
+    }
+    selectedReplacementGemId ??= replacements.isEmpty
+        ? null
+        : replacements.first.gemId;
+
+    return _BuiltChoices(
+      targets: List<SupportChoice>.unmodifiable(targets),
+      selectedTargetId: selectedTargetId,
+      replacements: List<SupportChoice>.unmodifiable(replacements),
+      selectedReplacementGemId: selectedReplacementGemId,
+    );
+  }
+}
+
+const String _preferredTargetGemId =
+    'Metadata/Items/Gems/SupportGemPersistence';
+const String _preferredReplacementGemId =
+    'Metadata/Items/Gems/SupportGemScattershot';
+
+final class _BuiltChoices {
+  const _BuiltChoices({
+    required this.targets,
+    required this.selectedTargetId,
+    required this.replacements,
+    required this.selectedReplacementGemId,
+  });
+
+  final List<SupportChoice> targets;
+  final String? selectedTargetId;
+  final List<SupportChoice> replacements;
+  final String? selectedReplacementGemId;
+}
+
+String _describeError(Object error) {
+  if (error is PlannerPreviewException) {
+    return error.message;
+  }
+  if (error is CalculatorProcessException) {
+    return '${_processFailureLabel(error.failure)}: ${error.message}';
+  }
+  if (error is CalculatorContractException) {
+    return error.message;
+  }
+  if (error is PlannerModelException) {
+    return error.message;
+  }
+  if (error is Pob2ImportException) {
+    return error.message;
+  }
+  return error.toString();
+}
+
+String _processFailureLabel(CalculatorProcessFailure failure) {
+  return switch (failure) {
+    CalculatorProcessFailure.executableUnavailable =>
+      'Calculator executable is unavailable',
+    CalculatorProcessFailure.timeout => 'Calculator timed out',
+    CalculatorProcessFailure.processFailed => 'Calculator process failed',
+    CalculatorProcessFailure.malformedReply =>
+      'Calculator returned malformed output',
+    CalculatorProcessFailure.incompatibleReply =>
+      'Calculator reply was incompatible',
+  };
+}

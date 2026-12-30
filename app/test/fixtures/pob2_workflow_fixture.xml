@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build ascendClassName="Lich" className="Witch" level="20" mainSocketGroup="3" targetVersion="0_1"/>
+	<Items activeItemSet="1">
+		<Item id="5">
+			Rarity: UNIQUE
+Test Quill
+Withered Wand
+Unique ID: test-5
+			<ModRange id="1" range="0.5"/>
+		</Item>
+		<ItemSet id="1" title="Default">
+			<Slot itemId="5" itemPbURL="" name="Weapon 1"/>
+			<Slot itemId="0" itemPbURL="" name="Helmet"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemChaosbolt" level="2" nameSpec="Chaos Bolt" quality="0" skillId="WeaponGrantedChaosboltPlayer" variantId="Chaosbolt"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemScattershot" level="1" nameSpec="Multishot I" quality="0" skillId="SupportMultishotPlayer" variantId="MultishotSupport"/>
+			</Skill>
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemContagion" level="5" nameSpec="Contagion" quality="0" skillId="ContagionPlayer" variantId="Contagion"/>
+			</Skill>
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemEssenceDrain" level="5" nameSpec="Essence Drain" quality="0" skillId="EssenceDrainPlayer" variantId="EssenceDrain"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemPersistence" level="1" nameSpec="Prolonged Duration I" quality="0" skillId="ProlongedDurationSupportPlayer" variantId="ProlongedDurationSupport"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gem/SupportGemSwiftAffliction" level="1" nameSpec="Swift Affliction I" quality="0" skillId="SupportSwiftAfflictionPlayer" variantId="SwiftAfflictionSupport"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec ascendClassId="3" classId="1" nodes="59,116,2254" treeVersion="1_0"/>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>
