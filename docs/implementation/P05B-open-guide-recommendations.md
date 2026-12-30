@@ -52,3 +52,18 @@ The checked-in widget test titled `invalid guide file preserves the active guide
 - Changed the busy banner to source-neutral `Importing source...` and added pending-picker coverage verifying the guide path after completion.
 - Added malformed JSON and unsupported-version widget regressions preserving the active guide view, plus presentation-helper tests.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused P05B/presentation tests -> 18 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.
+
+### Follow-up lead engineer review
+
+Reviewed `a7584a2`. Formatting, Flutter analysis, all 18 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed. The focused tests verified real gem names from both providers, unknown-ID fallback, nested markup, variant display, the pending guide picker, and preservation of the active guide after malformed and unsupported-version files.
+
+**Preserve literal comparisons when removing formatting.** Calling `renderGuideMarkup('Keep life < 50% before <red>{using a flask}.')` returns `Keep life using a flask.`. The renderer treats the first literal `<` and everything up to the later tag's closing `>` as one opening tag. It should return `Keep life < 50% before using a flask.`. Recognize only a supported Build Planner opening tag at the current position, and add a regression that combines a literal comparison with a subsequent formatting tag. Keep the existing nested and RGB tag cases passing. [Markup renderer](../../app/lib/src/guide/guide_markup.dart)
+
+For the R01 distribution inventory, include the gem-name table compiled into the app. Its documented source is PoB2 0.28.1 `Data/Gems.lua`, whose header credits the gem data to Grinding Gear Games. [Gem-name lookup](../../app/lib/src/guide/guide_gem_names.dart)
+
+### 2026-12-30 follow-up - literal markup comparison correction
+
+- `app/lib/src/guide/guide_markup.dart`: markup rendering now recognizes only supported Build Planner tags at the current position (style/color tags plus bounded `rgb(...)`), preserving literal comparisons such as `< 50%` and unknown angle-bracket text before later formatting tags.
+- Added regression assertions covering literal comparison text plus subsequent color tag and unknown angle-bracket text; existing nested/RGB cases remain covered.
+- Recorded the compiled gem-name table and its PoB2 0.28.1 `Data/Gems.lua` / Grinding Gear Games attribution in the R01 packaging questions in `docs/implementation/W02-pob2-headless.md`.
+- Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused markup/guide tests -> 9 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.

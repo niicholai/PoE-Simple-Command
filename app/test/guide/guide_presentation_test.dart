@@ -34,6 +34,16 @@ void main() {
         ),
         'Flask upgrade lvl 10, 16, ready',
       );
+      expect(
+        renderGuideMarkup('Keep life < 50% before <red>{using a flask}.'),
+        'Keep life < 50% before using a flask.',
+      );
+      expect(
+        renderGuideMarkup(
+          'Compare <known> and <180> stays before <blue>{highlight}.',
+        ),
+        'Compare <known> and <180> stays before highlight.',
+      );
     });
   });
 }

@@ -63,6 +63,7 @@ Desktop: installed PoB2 `0.28.1`, same converted XML and selected skill. Screens
 
 - Confirm the license of the PoB2 distribution, `SimpleGraphic.dll`, and the bundled third-party DLLs; review PoB2's `LICENSE.md` and any upstream/runtime notices.
 - Confirm redistribution terms for the bundled game data (`Data`, `TreeData`, generated Lua data) and whether the alpha may ship the PoB2 data files.
+- Include the gem-name table compiled into the app (`app/lib/src/guide/guide_gem_names.dart`) in the R01 distribution inventory; its documented source is PoB2 0.28.1 `Data/Gems.lua`, whose header credits the gem data to Grinding Gear Games.
 - Decide whether to ship a standalone LuaJIT executable (and include its MIT notice) or invoke PoB's `lua51.dll`; PoB2 does not ship a headless Lua CLI.
 - Confirm whether the headless helper files (`HeadlessWrapper.lua`, `_SimpleGraphic.def.lua`) and the `#@` header workaround are included in the packaged runtime or reimplemented in the adapter.
 - Pin and disable PoB2's auto-updater in the shipped app; the installed 0.28.0 copy was automatically mutated toward 0.28.1 when the updater ran.

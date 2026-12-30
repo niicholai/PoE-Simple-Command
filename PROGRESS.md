@@ -639,3 +639,23 @@
   - Focused P05B/presentation tests -> 18 passed.
   - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
 - Fixes and reasons: Fixed all three review findings; source IDs and raw guidance remain in the normalized model while UI presentation is readable.
+
+### P05B follow-up lead engineer review
+
+- Reviewed `a7584a2`. Formatting, Flutter analysis, all 18 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+- P05B needs one follow-up correction before sign-off. A literal less-than comparison can disappear when followed by a formatting tag. See the [P05B follow-up review](docs/implementation/P05B-open-guide-recommendations.md#follow-up-lead-engineer-review) for the reproduction and expected output. The review also records the gem-name table for the R01 distribution inventory.
+
+### 2026-12-30 follow-up - P05B literal markup comparison correction
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Preserve literal angle-bracket comparisons in guide markup rendering and record the compiled gem-name table in the R01 distribution inventory notes.
+- Actual work:
+  - `app/lib/src/guide/guide_markup.dart`: recognize only supported Build Planner tags at the current position before consuming markup; keep literal comparisons and unknown angle-bracket text intact.
+  - Added regressions for literal `< 50%` before a later formatting tag and unknown angle-bracket text, while retaining nested/RGB cases.
+  - Recorded the compiled gem-name table and its PoB2 0.28.1 `Data/Gems.lua` / Grinding Gear Games attribution in `docs/implementation/W02-pob2-headless.md` packaging questions for R01.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused markup/guide tests -> 9 passed.
+  - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
+- Fixes and reasons: Fixed the final P05B review correction and captured the R01 distribution inventory note.
