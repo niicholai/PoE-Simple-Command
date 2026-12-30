@@ -32,3 +32,13 @@ Add inspection of equipped gear, item stats, active skill groups, and their asso
 - Inspection only; gear edits and guide-provider formats remain later packets.
 - Item stats display the normalized imported item text; no item stat parser is introduced.
 - Partial fixtures with a missing requested skill group select the first available imported group and preserve the partial coverage status.
+
+## Lead engineer review
+
+Reviewed P04 commit `ce9e6c7` with the current Windows workspace at `9eece7e`. Formatting, Flutter analysis, all five focused P04 tests, all 127 tests with pinned PoB2, and the Windows release build passed. With the pinned fixture on PoB2 0.28.1, I selected Skeletal Warrior, group 2, and ran the support preview. Both calculator replies reported group 2.
+
+P04 needs three corrections before P05.
+
+1. **Protect the saved skill selection on Reopen.** I saved group 3, selected group 1, and clicked Reopen on the same save. [Dirty tracking](../../app/lib/src/planner/mvp_workflow.dart) still reported the plan as clean. Reopen silently restored group 3. The selected group is persisted by the save codec, so include it in the clean-state comparison and preserve the existing Save, Discard, or Cancel flow. Test that selection-only changes prompt before Reopen or source switching, and that returning to the saved group clears that change.
+2. **Let players inspect gear when no skill group is available.** Removing the Skills section from a build left two gear slots readable in the [XML importer](../../app/lib/src/planner/pob2_xml_importer.dart). The character workflow rejected the whole import with “No usable selected skill group was found.” Let valid partial snapshots open with no comparison skill, show the imported gear and unavailable skill section, and disable comparison until a supported skill is selected. Cover absent and known-empty skill data. Keep existing named saves readable.
+3. **Distinguish an unknown slot from a known-empty slot.** In a fixture with an equipped weapon and an explicitly empty helmet, I removed the weapon slot's `itemId`. The importer returned no item ID for both slots and reported gear coverage as available. The [gear screen](../../app/lib/src/ui/psc_mvp_screen.dart) consequently labeled both empty. Preserve an explicit empty marker as empty and show missing slot content as unavailable or unknown with partial coverage. Cover both states in the same fixture and keep them distinct after save and reopen.

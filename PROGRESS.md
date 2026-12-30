@@ -515,3 +515,8 @@
   - Focused P04 tests -> 5 passed.
   - Full `flutter test` without runtime env -> 116 passed, 10 skipped.
 - Fixes and reasons: Wrapped expandable item tiles in their own Material to avoid hidden ListTile ink assertion; partial fixture fallback lets partial data be inspected while preserving partial coverage.
+
+### 2026-12-30 follow-up. P04 lead engineer review
+
+- Reviewed `ce9e6c7` with the Windows workspace at `9eece7e`. Formatting, analysis, all five focused tests, all 127 tests with pinned PoB2, and the Windows release build passed. A real support preview used the newly selected group 2 for both evaluations.
+- P04 needs three corrections before P05. Reopen discards selection-only changes without prompting, imports with usable gear and unavailable skills fail, and a slot with a missing item ID looks empty. See the [P04 review](docs/implementation/P04-character-gear-skill-groups.md#lead-engineer-review) for reproductions and required regressions.
