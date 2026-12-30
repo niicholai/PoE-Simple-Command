@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../calculator/calculator_contract.dart';
 import '../../planner.dart';
 import '../../platform.dart';
+import '../../save.dart';
 import 'psc_theme.dart';
 
 class PscMvpScreen extends StatefulWidget {
@@ -15,6 +16,7 @@ class PscMvpScreen extends StatefulWidget {
 }
 
 class _PscMvpScreenState extends State<PscMvpScreen> {
+  final TextEditingController _saveNameController = TextEditingController();
   late MvpWorkflow _workflow;
   late bool _ownsWorkflow;
 
@@ -34,6 +36,9 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
         engineProvider: () {
           return Pob2RuntimeConfig.fromEnvironment().createEngine();
         },
+        saveRepository: PlannerSaveRepository(
+          directory: defaultPlannerSaveDirectory(),
+        ),
       );
       _ownsWorkflow = true;
     }
@@ -52,6 +57,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
     if (_ownsWorkflow) {
       _workflow.dispose();
     }
+    _saveNameController.dispose();
     super.dispose();
   }
 
@@ -78,6 +84,14 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                   _ErrorBanner(error: state.error!),
                 ],
                 const SizedBox(height: 16),
+                if (_workflow.supportsSaving) ...<Widget>[
+                  _SavePanel(
+                    state: state,
+                    workflow: _workflow,
+                    saveNameController: _saveNameController,
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 if (state.plan == null)
                   const _EmptyState()
                 else ...<Widget>[
@@ -207,9 +221,14 @@ class _ErrorBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final importFailure = error.kind == MvpWorkflowErrorKind.importFailed;
+    final key = switch (error.kind) {
+      MvpWorkflowErrorKind.importFailed => 'import-error',
+      MvpWorkflowErrorKind.calculationFailed => 'calculation-error',
+      MvpWorkflowErrorKind.saveFailed => 'save-error',
+      MvpWorkflowErrorKind.loadFailed => 'load-error',
+    };
     return Container(
-      key: Key(importFailure ? 'import-error' : 'calculation-error'),
+      key: Key(key),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: pscPanel,
@@ -237,6 +256,139 @@ class _ErrorBanner extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SavePanel extends StatelessWidget {
+  const _SavePanel({
+    required this.state,
+    required this.workflow,
+    required this.saveNameController,
+  });
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+  final TextEditingController saveNameController;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentSave = state.currentSave;
+    return _Panel(
+      key: const Key('save-panel'),
+      title: 'Saved plans',
+      children: <Widget>[
+        const Text(
+          'Save the current source, working revision, selected skill, scenario, '
+          'and engine/game-data versions locally. Saving creates a new named '
+          'plan; duplicate names are rejected and the last readable save is '
+          'kept if a write fails.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 320,
+              child: TextField(
+                key: const Key('save-name-field'),
+                controller: saveNameController,
+                enabled: !state.isBusy,
+                decoration: const InputDecoration(
+                  labelText: 'Plan name',
+                  hintText: 'My build',
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              key: const Key('save-plan-button'),
+              onPressed: state.isBusy || state.plan == null
+                  ? null
+                  : () {
+                      workflow.saveCurrentPlan(saveNameController.text);
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Save plan'),
+            ),
+          ],
+        ),
+        if (currentSave != null) ...<Widget>[
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('current-save'),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: pscBackground.withValues(alpha: 0.55),
+              border: Border.all(color: pscMuted),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              'Current save: ${currentSave.name} '
+              '(ID ${currentSave.id.value}, saved '
+              '${currentSave.savedAt.toIso8601String()})',
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (state.savedPlans.isEmpty)
+          const Text(
+            'No saved plans yet.',
+            key: Key('no-saved-plans'),
+            style: TextStyle(color: pscSecondary),
+          )
+        else
+          for (final summary in state.savedPlans)
+            Container(
+              key: ValueKey<String>('saved-plan-${summary.id.value}'),
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: pscBackground.withValues(alpha: 0.4),
+                border: Border.all(color: pscMuted),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          summary.name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: pscPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'ID ${summary.id.value}  •  Saved '
+                          '${summary.savedAt.toIso8601String()}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: pscSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    key: ValueKey<String>('reopen-save-${summary.id.value}'),
+                    onPressed: state.isBusy
+                        ? null
+                        : () {
+                            workflow.openSavedPlan(summary.id);
+                          },
+                    child: const Text('Reopen'),
+                  ),
+                ],
+              ),
+            ),
+      ],
     );
   }
 }

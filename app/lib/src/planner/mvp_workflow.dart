@@ -1,6 +1,9 @@
 import '../calculator/calculator_contract.dart';
 import '../calculator/calculator_engine.dart';
 import '../calculator/process_calculator_engine.dart';
+import '../save/planner_save_repository.dart';
+import '../save/save_exceptions.dart';
+import '../save/save_models.dart';
 import 'pob2_xml_importer.dart';
 import 'planner_state.dart';
 import 'support_replacement_preview.dart';
@@ -9,7 +12,12 @@ typedef Pob2FilePickerCallback = Future<String?> Function();
 
 enum MvpWorkflowPhase { idle, importing, previewing }
 
-enum MvpWorkflowErrorKind { importFailed, calculationFailed }
+enum MvpWorkflowErrorKind {
+  importFailed,
+  calculationFailed,
+  saveFailed,
+  loadFailed,
+}
 
 final class MvpWorkflowError {
   const MvpWorkflowError({
@@ -50,6 +58,8 @@ final class MvpWorkflowState {
     this.preview,
     this.phase = MvpWorkflowPhase.idle,
     this.error,
+    this.savedPlans = const <SavedPlanSummary>[],
+    this.currentSave,
   });
 
   final PlannerState? plan;
@@ -61,6 +71,8 @@ final class MvpWorkflowState {
   final SupportReplacementPreview? preview;
   final MvpWorkflowPhase phase;
   final MvpWorkflowError? error;
+  final List<SavedPlanSummary> savedPlans;
+  final SavedPlanSummary? currentSave;
 
   bool get isBusy => phase != MvpWorkflowPhase.idle;
 
@@ -100,6 +112,8 @@ final class MvpWorkflowState {
     Object? preview = _unset,
     MvpWorkflowPhase? phase,
     Object? error = _unset,
+    Object? savedPlans = _unset,
+    Object? currentSave = _unset,
   }) {
     return MvpWorkflowState(
       plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
@@ -127,6 +141,14 @@ final class MvpWorkflowState {
           : preview as SupportReplacementPreview?,
       phase: phase ?? this.phase,
       error: identical(error, _unset) ? this.error : error as MvpWorkflowError?,
+      savedPlans: identical(savedPlans, _unset)
+          ? this.savedPlans
+          : List<SavedPlanSummary>.unmodifiable(
+              savedPlans as List<SavedPlanSummary>,
+            ),
+      currentSave: identical(currentSave, _unset)
+          ? this.currentSave
+          : currentSave as SavedPlanSummary?,
     );
   }
 }
@@ -136,6 +158,7 @@ final class MvpWorkflow {
     required this.pickFile,
     required this.engineProvider,
     this.importer = const Pob2XmlImporter(),
+    this.saveRepository,
     DateTime Function()? clock,
     Scenario? scenario,
     EngineVersion? engine,
@@ -143,11 +166,21 @@ final class MvpWorkflow {
   }) : _clock = clock ?? DateTime.now,
        scenario = scenario ?? Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
        engine = engine ?? EngineVersion('0.28.1'),
-       gameData = gameData ?? GameDataVersion('1_0');
+       gameData = gameData ?? GameDataVersion('1_0') {
+    final repository = saveRepository;
+    if (repository != null) {
+      try {
+        _state = MvpWorkflowState(savedPlans: repository.listSaves());
+      } on SaveException {
+        _state = const MvpWorkflowState();
+      }
+    }
+  }
 
   final Pob2FilePickerCallback pickFile;
   final CalculatorEngine Function() engineProvider;
   final Pob2XmlImporter importer;
+  final PlannerSaveRepository? saveRepository;
   final DateTime Function() _clock;
   final Scenario scenario;
   final EngineVersion engine;
@@ -158,6 +191,8 @@ final class MvpWorkflow {
   int _previewSequence = 0;
 
   MvpWorkflowState get state => _state;
+
+  bool get supportsSaving => saveRepository != null;
 
   void addListener(void Function() listener) {
     _listeners.add(listener);
@@ -229,6 +264,8 @@ final class MvpWorkflow {
         selectedTargetSupportId: choices.selectedTargetId,
         replacementChoices: choices.replacements,
         selectedReplacementGemId: choices.selectedReplacementGemId,
+        savedPlans: _state.savedPlans,
+        currentSave: null,
       );
     } on Pob2ImportException catch (error) {
       _setImportFailure(error.message);
@@ -279,6 +316,138 @@ final class MvpWorkflow {
     }
     _state = _state.copyWith(selectedReplacementGemId: gemId, preview: null);
     _notify();
+  }
+
+  void saveCurrentPlan(String name) {
+    if (_state.isBusy) {
+      return;
+    }
+    final plan = _state.plan;
+    if (plan == null) {
+      _state = _state.copyWith(
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: 'Open or reopen a plan before saving.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    final repository = saveRepository;
+    if (repository == null) {
+      _state = _state.copyWith(
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: 'Save storage is not configured.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    try {
+      final record = repository.saveNew(name: name, state: plan);
+      final savedPlans = _loadSavedPlans(fallback: record.summary);
+      _state = _state.copyWith(
+        savedPlans: savedPlans,
+        currentSave: record.summary,
+        error: null,
+      );
+    } on SaveException catch (error) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: error.message,
+        ),
+      );
+    } catch (error) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.saveFailed,
+          title: 'Save failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  void openSavedPlan(SaveId id) {
+    if (_state.isBusy) {
+      return;
+    }
+    final repository = saveRepository;
+    if (repository == null) {
+      _state = _state.copyWith(
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.loadFailed,
+          title: 'Reopen failed',
+          message: 'Save storage is not configured.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    try {
+      final record = repository.open(id);
+      final choices = _buildChoices(record.state);
+      final savedPlans = _loadSavedPlans();
+      _state = MvpWorkflowState(
+        plan: record.state,
+        targetChoices: choices.targets,
+        selectedTargetSupportId: choices.selectedTargetId,
+        replacementChoices: choices.replacements,
+        selectedReplacementGemId: choices.selectedReplacementGemId,
+        savedPlans: savedPlans,
+        currentSave: record.summary,
+      );
+    } on Pob2ImportException catch (error) {
+      _setLoadFailure(error.message);
+    } on SaveException catch (error) {
+      _setLoadFailure(error.message);
+    } catch (error) {
+      _setLoadFailure(_describeError(error));
+    }
+    _notify();
+  }
+
+  void _setLoadFailure(String message) {
+    _state = _state.copyWith(
+      error: MvpWorkflowError(
+        kind: MvpWorkflowErrorKind.loadFailed,
+        title: 'Reopen failed',
+        message: message,
+      ),
+    );
+  }
+
+  List<SavedPlanSummary> _loadSavedPlans({SavedPlanSummary? fallback}) {
+    final repository = saveRepository;
+    if (repository == null) {
+      return _state.savedPlans;
+    }
+    try {
+      return List<SavedPlanSummary>.unmodifiable(repository.listSaves());
+    } on SaveException {
+      if (fallback == null) {
+        return _state.savedPlans;
+      }
+      final byId = <SaveId, SavedPlanSummary>{
+        for (final summary in _state.savedPlans) summary.id: summary,
+        fallback.id: fallback,
+      };
+      final plans = byId.values.toList();
+      plans.sort((left, right) {
+        final bySavedAt = right.savedAt.compareTo(left.savedAt);
+        if (bySavedAt != 0) {
+          return bySavedAt;
+        }
+        return left.id.value.compareTo(right.id.value);
+      });
+      return List<SavedPlanSummary>.unmodifiable(plans);
+    }
   }
 
   Future<void> previewSelectedReplacement() async {
@@ -463,6 +632,9 @@ String _describeError(Object error) {
     return error.message;
   }
   if (error is Pob2ImportException) {
+    return error.message;
+  }
+  if (error is SaveException) {
     return error.message;
   }
   return error.toString();

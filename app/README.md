@@ -29,6 +29,12 @@ flutter run -d windows
 
 The same values can be supplied at build or run time with `--dart-define=PSC_POB2_RUNTIME=...`, `--dart-define=PSC_POB2_LUAJIT=...`, and optional `--dart-define=PSC_POB2_WRAPPER=...`. Without a complete configuration, the screen still imports a file and shows a calculation configuration error when previewing.
 
+## Saves
+
+Saved plans use schema version 1 and store the original reference, working revision, selected skill group, scenario, and engine/game-data versions. Files live under `%LOCALAPPDATA%\PSC\saves` by default and use stable internal save IDs. Set `PSC_SAVE_DIR` (environment or `--dart-define=PSC_SAVE_DIR=...`) to use another directory. Saving creates a new named plan; duplicate names are rejected and the last readable save is kept if a write fails.
+
+Use the **Saved plans** panel on the main screen to name and save the current plan, then reopen it later (including after restarting the app).
+
 ## Verify
 
 From `app/`:
