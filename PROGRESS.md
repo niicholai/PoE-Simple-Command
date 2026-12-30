@@ -412,3 +412,20 @@
   - Full `flutter test` without runtime env -> 91 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 101 passed.
   - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
 - Fixes and reasons: Fixed both review findings: Reopen now uses the dirty-state decision path, and save updates commit via atomic replacement with old-target retention plus backup recovery.
+
+### 2026-12-30 follow-up - P02 verification and review-record cleanup
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Recheck the P02 review corrections against the current implementation, remove the duplicated review section from the P02 record, and add any missing edge coverage for dirty Reopen current-save and Discard success.
+- Actual work:
+  - Verified the two review corrections are present in `64d15d6`: dirty Reopen uses the Save/Discard/Cancel prompt including the current save, and save updates use atomic over-target replacement with backup recovery and replacement-boundary failure handling.
+  - Removed the accidental duplicate `Lead engineer review` section from `docs/implementation/P02-source-switching.md`.
+  - Added workflow coverage for dirty Reopen Discard loading the saved plan and widget coverage for dirty Reopen of the current save with Save updating and reopening it.
+  - Updated the P02 verification counts.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P02/repository tests -> 29 passed.
+  - Full `flutter test` without runtime env -> 93 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 103 passed.
+  - Windows release build already succeeded on the same library code (`Built build\windows\x64\runner\Release\psc.exe`).
+- Fixes and reasons: No product code changes were needed; cleaned the duplicated review record and added the extra Reopen edge regressions. No new correction details were present beyond the two previously addressed findings.

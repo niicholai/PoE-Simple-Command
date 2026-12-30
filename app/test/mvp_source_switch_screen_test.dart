@@ -386,6 +386,50 @@ void main() {
     },
   );
 
+  testWidgets(
+    'dirty Reopen of the current save prompts and Save updates it before reopening',
+    (WidgetTester tester) async {
+      final repository = PlannerSaveRepository(directory: tempDir);
+      final workflow = _workflow(
+        pickFile: () async => _fixtureA,
+        repository: repository,
+      );
+      await tester.pumpWidget(PscApp(workflow: workflow));
+      await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+      await tester.enterText(
+        find.byKey(const Key('save-name-field')),
+        'Current Plan',
+      );
+      await _tapVisible(tester, find.byKey(const Key('save-plan-button')));
+      final savedId = workflow.state.currentSave!.id;
+      await _applyCurrentReplacement(tester);
+      final editedId = workflow.state.plan!.working.id.value;
+      expect(find.text('Current plan has unsaved edits.'), findsOneWidget);
+
+      await _tapVisible(
+        tester,
+        find.byKey(ValueKey<String>('reopen-save-${savedId.value}')),
+      );
+      expect(find.byKey(const Key('pending-source-switch')), findsOneWidget);
+      expect(
+        find.textContaining('Reopening saved plan "Current Plan"'),
+        findsOneWidget,
+      );
+
+      await _tapVisible(tester, find.byKey(const Key('switch-save-button')));
+
+      expect(find.byKey(const Key('pending-source-switch')), findsNothing);
+      expect(find.textContaining('Working revision $editedId'), findsOneWidget);
+      expect(find.text('No applied edits'), findsOneWidget);
+      expect(find.text('Current plan has no unsaved edits.'), findsOneWidget);
+      expect(find.textContaining('Current save: Current Plan'), findsOneWidget);
+      final freshRepository = PlannerSaveRepository(directory: tempDir);
+      final updated = freshRepository.open(savedId);
+      expect(updated.name, 'Current Plan');
+      expect(updated.state.working.id.value, editedId);
+    },
+  );
+
   testWidgets('failed dirty Reopen preserves the active plan and history', (
     WidgetTester tester,
   ) async {

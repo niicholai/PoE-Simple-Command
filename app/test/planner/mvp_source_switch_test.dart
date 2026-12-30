@@ -509,6 +509,45 @@ void main() {
       );
     });
 
+    test(
+      'dirty reopen Discard loads the saved plan and drops the active edits',
+      () async {
+        var calls = 0;
+        final repository = PlannerSaveRepository(directory: tempDir);
+        final workflow = _workflow(
+          pickFile: () async {
+            calls += 1;
+            return calls == 1 ? _fixtureA : _fixtureB;
+          },
+          repository: repository,
+        );
+        await workflow.openFile();
+        workflow.saveCurrentPlan('Plan A');
+        final planA = workflow.state.currentSave!;
+        await workflow.requestSourceSwitch(
+          PlannerSourceOption.characterSnapshot,
+        );
+        await workflow.previewSelectedReplacement();
+        workflow.applyPreviewedEdit();
+        expect(workflow.state.hasUnsavedEdits, isTrue);
+
+        workflow.openSavedPlan(planA.id);
+        expect(workflow.state.pendingReopenSaveId, planA.id);
+        await workflow.discardAndSwitchSource();
+
+        expect(workflow.state.error, isNull);
+        expect(workflow.state.hasPendingPlanChange, isFalse);
+        expect(workflow.state.currentSave?.id, planA.id);
+        expect(
+          workflow.state.plan!.reference.provenance.sourceName,
+          'pob2_apply_undo_fixture.xml',
+        );
+        expect(workflow.state.plan!.working.id, RevisionId('working-1'));
+        expect(workflow.state.history.isEmpty, isTrue);
+        expect(workflow.state.hasUnsavedEdits, isFalse);
+      },
+    );
+
     test('failed dirty reopen preserves the active plan and history', () async {
       var calls = 0;
       final repository = PlannerSaveRepository(directory: tempDir);
