@@ -76,3 +76,11 @@ The plan-instance correction passes. Both original regression tests pass, as do 
 - Candidate state validation checks the planner-selected group directly in the parsed candidate snapshot/input instead of requiring it to equal the XML importer's default `mainSocketGroup` selection. Previews for an existing non-default selected group now apply and undo cleanly.
 - Added regressions in `app/test/planner/planner_apply_undo_test.dart`: a valid substituted level-80 candidate paired with a matching request/reimported snapshot is rejected as an unverified review with state/history preserved, and a preview for group 1 (XML default group 3) applies and undoes with the reference preserved.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> 0 changed; `flutter analyze` -> `No issues found!`; focused P01 tests -> 9 passed; full `flutter test` without runtime env -> 70 passed, 10 skipped; full `flutter test` with pinned runtime env vars -> 80 passed; `flutter build windows` succeeded (`Built build\windows\x64\runner\Release\psc.exe`).
+
+### Lead engineer sign-off
+
+P01 passed review on `b9df717`. Apply rejects a valid substituted candidate even when it comes with a matching request, and a verified preview for planner-selected group 1 applies and undoes when the XML default is group 3. The cross-plan and changed-scenario rejection tests, two-edit reverse-order undo, and first-screen controls also passed.
+
+Formatting, Flutter analysis, nine focused tests, all 80 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. An independent workflow check used PoB2 0.28.1 to preview and apply the pinned Essence Drain swap at 56.84375 to 29.425 Hit DPS and 12 to 10 Mana Cost. Undo restored the original working revision and preserved the imported reference.
+
+[P02, Add source switching with dirty-state protection](02-planner.md#p02-add-source-switching-with-dirty-state-protection), is ready for the owner's approval.

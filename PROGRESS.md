@@ -366,3 +366,9 @@
   - Full `flutter test` without runtime env -> 70 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 80 passed.
   - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
 - Fixes and reasons: Fixed both second-review findings: reviews are now only usable after preview creation validates calculator replies, and candidate state validation checks the active planner-selected group directly in parsed XML. Existing first-screen apply/undo and two-edit reverse-order undo flows remain intact.
+
+### 2026-12-30 follow-up. P01 lead engineer sign-off
+
+- P01 passed review on `b9df717`. The substituted-candidate rejection and non-default skill group apply and undo regressions both passed.
+- Formatting, Flutter analysis, nine focused tests, all 80 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. A separate workflow check previewed, applied, and undid the pinned Essence Drain swap with the PoB2 calculator.
+- [P02](docs/implementation/02-planner.md#p02-add-source-switching-with-dirty-state-protection) is ready for the owner's approval. See the [P01 sign-off](docs/implementation/P01-apply-undo.md#lead-engineer-sign-off).
