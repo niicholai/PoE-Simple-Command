@@ -157,7 +157,6 @@ void main() {
 
         for (final option in <PlannerSourceOption>[
           PlannerSourceOption.newPassiveTree,
-          PlannerSourceOption.guideFile,
         ]) {
           await workflow.requestSourceSwitch(option);
           expect(

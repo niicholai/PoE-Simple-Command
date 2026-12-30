@@ -14,4 +14,16 @@ final class FileSelectorPob2FilePicker {
     );
     return file?.path;
   }
+
+  static Future<String?> pickGuideFile() async {
+    const typeGroup = XTypeGroup(
+      label: 'Build Planner guide',
+      extensions: <String>['build'],
+    );
+    final file = await openFile(
+      acceptedTypeGroups: const <XTypeGroup>[typeGroup],
+      confirmButtonText: 'Open guide',
+    );
+    return file?.path;
+  }
 }

@@ -58,3 +58,9 @@ Reviewed `140a301`. Formatting, Flutter analysis, all 10 focused guide parser te
 - `app/lib/src/guide/guide_build_parser.dart`: provider detection now requires an exact `mobalytics.gg` / `maxroll.gg` hostname or dot-delimited subdomain; `GuideSkill.supportSkillsStatus` distinguishes omitted, empty, and populated support guidance.
 - Added regressions for the campaign artifact, lookalike and subdomain provider hosts, and all three support-guidance states.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused guide parser tests -> 13 passed; full `flutter test` without runtime env -> 141 passed, 10 skipped.
+
+### Lead engineer sign-off
+
+P05 passed review on `3797f82`. The Act 1 Mobalytics fixture from the league-starter guide supplies 30 passive recommendations, 9 skills with 13 supports, and 13 inventory hints. The former leveling fixture is now labeled Basic Setup. Provider hostname tests cover exact domains, valid subdomains, and lookalike domains. The normalized model distinguishes unavailable, explicitly empty, and populated support guidance for each skill, including the five omitted support lists in the Maxroll leveling fixture.
+
+Formatting, Flutter analysis, all 13 focused parser tests, and all 151 tests with pinned PoB2 0.28.1 passed. [P05B](02-planner.md#p05b-open-guide-recommendations-in-the-app) is ready for the owner's approval.

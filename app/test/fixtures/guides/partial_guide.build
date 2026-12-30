@@ -1,0 +1,11 @@
+{
+  "name": "Partial Guide",
+  "author": "Fixture Author",
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemTest",
+      "additional_text": "Use <green>{Test skill}"
+    }
+  ],
+  "passives": []
+}

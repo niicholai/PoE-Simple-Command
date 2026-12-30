@@ -8,3 +8,5 @@ These public `.build` files exercise the GGG Build Planner JSON format without p
 - `mobalytics_campaign.build`: Act 1 campaign variant exported from the public Mobalytics Build Planner guide `animeprincess-stormweaver-sorc-league-starter`.
 
 Fixtures keep their original public author/link metadata so parser tests can verify provider provenance detection.
+
+- `partial_guide.build`: synthetic partial guide fixture for explicit missing and empty section display states.

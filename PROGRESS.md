@@ -598,3 +598,24 @@
   - Focused guide parser tests -> 13 passed.
   - Full `flutter test` without runtime env -> 141 passed, 10 skipped.
 - Fixes and reasons: Fixed all three review findings; campaign fixture exported from Mobalytics Build Planner API and given the guide link as the website does.
+
+### P05 lead engineer sign-off
+
+- P05 passed review on `3797f82`. The campaign fixture, provider hostname checks, and per-skill support-guidance regressions passed. Formatting, Flutter analysis, all 13 focused tests, and all 151 tests with pinned PoB2 0.28.1 passed.
+- [P05B](docs/implementation/02-planner.md#p05b-open-guide-recommendations-in-the-app) is ready for the owner's approval. See the [P05 sign-off](docs/implementation/P05-parse-guide-files.md#lead-engineer-sign-off).
+
+## P05B - Open guide recommendations in the app
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Connect source selection and guide file picking to the guide parser, display provenance, variant/level context, skills/supports, gear hints, and passive guidance with explicit missing/empty states, and preserve existing dirty-state switching behavior.
+- Actual work:
+  - `app/lib/src/planner/mvp_workflow.dart`: enabled guide source, added `pickGuideFile` and guide recommendation/path state, imported guide files through `GuideBuildParser`, and preserved active source on cancelled/failed import.
+  - `app/lib/src/platform/file_selector_pob2_file_picker.dart`: added `.build` picker.
+  - `app/lib/src/ui/psc_mvp_screen.dart`: added guide source/recommendation panels for provider provenance, variant/name, level context, coverage, skills/supports status, passive guidance, and advisory gear hints; updated header/status/empty state.
+  - Added partial guide fixture, P05B workflow/widget tests, README note, and implementation record; updated P02 source option tests for enabled guide route.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P05B tests -> 6 passed; P05B plus source regressions -> 27 passed.
+  - Full `flutter test` without runtime env -> 147 passed, 10 skipped.
+- Fixes and reasons: No corrections required during implementation; guide candidates cannot be routed to comparison until P06 adds gear comparison.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../calculator/calculator_contract.dart';
+import '../../guide.dart';
 import '../../planner.dart';
 import '../../platform.dart';
 import '../../save.dart';
@@ -43,6 +44,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
     } else {
       _workflow = MvpWorkflow(
         pickFile: FileSelectorPob2FilePicker.pickPob2File,
+        pickGuideFile: FileSelectorPob2FilePicker.pickGuideFile,
         engineProvider: () {
           return Pob2RuntimeConfig.fromEnvironment().createEngine();
         },
@@ -159,6 +161,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
         ),
     ];
     final hasPlan = state.plan != null;
+    final guide = state.guideRecommendation;
     final character = hasPlan
         ? _CharacterInspectionPanel(
             state: state,
@@ -209,15 +212,18 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                   ],
                 ),
               if (!wide || !hasPlan) ...source,
-              if (character == null)
+              if (character == null && guide == null)
                 const _EmptyState()
-              else if (wide) ...<Widget>[
+              else if (character == null && guide != null) ...<Widget>[
+                _GuideSourcePanel(state: state),
+                _GuideRecommendationsPanel(guide: guide),
+              ] else if (wide) ...<Widget>[
                 Row(
                   key: _workspaceAnchor,
                   spacing: 16,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    Expanded(flex: _compareFocused ? 2 : 3, child: character),
+                    Expanded(flex: _compareFocused ? 2 : 3, child: character!),
                     Expanded(
                       flex: _compareFocused ? 3 : 2,
                       child: Column(
@@ -232,7 +238,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                 ...source,
               ] else ...<Widget>[
                 _SourcePanel(state: state),
-                character,
+                character!,
                 ...comparison,
               ],
             ],
@@ -295,10 +301,18 @@ class _Header extends StatelessWidget {
         ? null
         : snapshot.findSkillGroup(selectedGroupId);
     final ascendancy = snapshot?.character?.ascendancyName;
+    final guide = state.guideRecommendation;
     final buildName = <String>[
       if (group != null) group.activeSkill.displayName,
       ?ascendancy,
     ].join(' ');
+    final title =
+        state.currentSave?.name ??
+        (buildName.isEmpty ? guide?.name ?? 'Build planner' : buildName);
+    final guideSummary = guide == null
+        ? null
+        : '${_guideProviderLabel(guide.provenance.provider)} guide'
+              '${guide.author == null ? '' : ' · ${guide.author}'}';
     return Wrap(
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -311,8 +325,7 @@ class _Header extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                state.currentSave?.name ??
-                    (buildName.isEmpty ? 'Build planner' : buildName),
+                title,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   color: pscAction,
                   fontWeight: FontWeight.w700,
@@ -320,9 +333,11 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                snapshot == null
-                    ? 'Open a PoB2 file or paste a share code to start.'
-                    : _characterSummary(snapshot.character),
+                snapshot != null
+                    ? _characterSummary(snapshot.character)
+                    : guideSummary ??
+                          'Open a PoB2 file, paste a share code, or choose a '
+                              'guide file to start.',
                 style: theme.textTheme.bodyMedium?.copyWith(color: pscInk),
               ),
               if (plan != null)
@@ -472,7 +487,9 @@ class _SourceSwitcher extends StatelessWidget {
         .map((option) => '${option.label}: ${option.unavailableReason}')
         .join('  •  ');
     final dirtyText = state.plan == null
-        ? 'No active plan.'
+        ? state.guideRecommendation != null
+              ? 'Guide recommendations loaded (no working plan).'
+              : 'No active plan.'
         : state.hasUnsavedEdits
         ? 'Current plan has unsaved edits.'
         : 'Current plan has no unsaved edits.';
@@ -864,9 +881,9 @@ class _EmptyState extends StatelessWidget {
           ),
           SizedBox(height: 8),
           Text(
-            'Use "Open PoB2 file" or paste a PoB2 share code. The imported '
-            'source, selected skill, and a verified support replacement will '
-            'appear here.',
+            'Use "Open PoB2 file", paste a PoB2 share code, or choose the '
+            'guide file source. The imported source and recommendations '
+            'will appear here.',
           ),
         ],
       ),
@@ -939,6 +956,343 @@ class _SourcePanel extends StatelessWidget {
               : group.supports.map((gem) => gem.displayName).join(', '),
         ),
       ],
+    );
+  }
+}
+
+class _GuideSourcePanel extends StatelessWidget {
+  const _GuideSourcePanel({required this.state});
+
+  final MvpWorkflowState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final guide = state.guideRecommendation!;
+    final provenance = guide.provenance;
+    final coverage = guide.coverage;
+    final coverageText = <String>[
+      _guideCoverageText('Passives', coverage.passives, guide.passives.length),
+      _guideCoverageText('Skills', coverage.skills, guide.skills.length),
+      _guideCoverageText(
+        'Inventory',
+        coverage.inventorySlots,
+        guide.inventorySlots.length,
+      ),
+    ].join('  •  ');
+    return _Panel(
+      key: const Key('guide-source-panel'),
+      title: 'Guide source',
+      children: <Widget>[
+        _InfoRow(label: 'Guide', value: guide.name),
+        _InfoRow(
+          label: 'Provider',
+          value: _guideProviderLabel(provenance.provider),
+        ),
+        _InfoRow(label: 'Source file', value: provenance.sourceName),
+        if (state.guidePath != null)
+          _InfoRow(label: 'Path', value: state.guidePath!),
+        _InfoRow(label: 'Variant', value: guide.variant ?? 'Not supplied'),
+        _InfoRow(label: 'Author', value: guide.author ?? 'Not supplied'),
+        _InfoRow(label: 'Link', value: guide.link ?? 'Not supplied'),
+        _InfoRow(
+          label: 'Description',
+          value: guide.description ?? 'Not supplied',
+        ),
+        _InfoRow(
+          label: 'Ascendancy',
+          value: guide.ascendancy ?? 'Not supplied',
+        ),
+        _InfoRow(label: 'Level context', value: _guideLevelContext(guide)),
+        _InfoRow(label: 'Section coverage', value: coverageText),
+        _InfoRow(label: 'Format version', value: provenance.formatVersion),
+        _InfoRow(
+          label: 'Imported (UTC)',
+          value: provenance.importedAt?.toIso8601String() ?? 'Unknown',
+        ),
+      ],
+    );
+  }
+}
+
+class _GuideRecommendationsPanel extends StatelessWidget {
+  const _GuideRecommendationsPanel({required this.guide});
+
+  final GuideRecommendation guide;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      key: const Key('guide-recommendations-panel'),
+      spacing: 16,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        _GuideSkillsPanel(guide: guide),
+        _GuideGearPanel(guide: guide),
+        _GuidePassivesPanel(guide: guide),
+      ],
+    );
+  }
+}
+
+class _GuideSkillsPanel extends StatelessWidget {
+  const _GuideSkillsPanel({required this.guide});
+
+  final GuideRecommendation guide;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body;
+    if (guide.coverage.skills == GuideSectionStatus.unavailable) {
+      body = const Text(
+        'Skills guidance unavailable in this guide.',
+        key: Key('guide-skills-unavailable'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else if (guide.coverage.skills == GuideSectionStatus.empty) {
+      body = const Text(
+        'No skills guidance supplied in this guide.',
+        key: Key('guide-skills-empty'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else {
+      body = Column(
+        children: <Widget>[
+          for (var index = 0; index < guide.skills.length; index += 1)
+            _GuideSkillCard(skill: guide.skills[index], index: index),
+        ],
+      );
+    }
+    return _Panel(
+      key: const Key('guide-skills-panel'),
+      title: 'Recommended skills and supports',
+      children: <Widget>[body],
+    );
+  }
+}
+
+class _GuideSkillCard extends StatelessWidget {
+  const _GuideSkillCard({required this.skill, required this.index});
+
+  final GuideSkill skill;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget supports;
+    switch (skill.supportSkillsStatus) {
+      case GuideSectionStatus.unavailable:
+        supports = const Text(
+          'Support guidance unavailable in this guide.',
+          style: TextStyle(color: pscSecondary),
+        );
+        break;
+      case GuideSectionStatus.empty:
+        supports = const Text(
+          'No support gems listed (explicit empty support list).',
+          style: TextStyle(color: pscSecondary),
+        );
+        break;
+      case GuideSectionStatus.populated:
+        supports = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (final support in skill.supportSkills)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '• ${support.id} · ${_levelRangeLabel(support.levelRange)}'
+                  ' · Guidance: ${support.additionalText ?? 'Not supplied'}',
+                ),
+              ),
+          ],
+        );
+        break;
+    }
+    return Container(
+      key: ValueKey<String>('guide-skill-$index'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: pscBackground.withValues(alpha: 0.45),
+        border: Border.all(color: pscMuted),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            skill.id,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: pscInk),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${_levelRangeLabel(skill.levelRange)} · '
+            'Guidance: ${skill.additionalText ?? 'Not supplied'}',
+            style: const TextStyle(fontSize: 12, color: pscSecondary),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Support guidance: '
+            '${_guideSectionStatusLabel(skill.supportSkillsStatus)}',
+            key: ValueKey<String>('guide-skill-support-status-$index'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 2),
+          supports,
+        ],
+      ),
+    );
+  }
+}
+
+class _GuideGearPanel extends StatelessWidget {
+  const _GuideGearPanel({required this.guide});
+
+  final GuideRecommendation guide;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body;
+    if (guide.coverage.inventorySlots == GuideSectionStatus.unavailable) {
+      body = const Text(
+        'Inventory slot guidance unavailable in this guide.',
+        key: Key('guide-gear-unavailable'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else if (guide.coverage.inventorySlots == GuideSectionStatus.empty) {
+      body = const Text(
+        'No inventory slot guidance supplied in this guide.',
+        key: Key('guide-gear-empty'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text(
+            'Advisory gear hints only; these are not concrete equipped items.',
+            style: TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          for (var index = 0; index < guide.inventorySlots.length; index += 1)
+            _GuideGearHintCard(hint: guide.inventorySlots[index], index: index),
+        ],
+      );
+    }
+    return _Panel(
+      key: const Key('guide-gear-panel'),
+      title: 'Recommended gear hints',
+      children: <Widget>[body],
+    );
+  }
+}
+
+class _GuideGearHintCard extends StatelessWidget {
+  const _GuideGearHintCard({required this.hint, required this.index});
+
+  final GuideGearHint hint;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: ValueKey<String>('guide-gear-hint-$index'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: pscBackground.withValues(alpha: 0.45),
+        border: Border.all(color: pscMuted),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            hint.inventoryId,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: pscInk),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Suggested unique: ${hint.uniqueName ?? 'Not supplied'} · '
+            '${_levelRangeLabel(hint.levelRange)} · '
+            'Slot (${hint.slotX}, ${hint.slotY})',
+            style: const TextStyle(fontSize: 12, color: pscSecondary),
+          ),
+          const SizedBox(height: 4),
+          Text(hint.additionalText ?? 'No advisory text supplied.'),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuidePassivesPanel extends StatelessWidget {
+  const _GuidePassivesPanel({required this.guide});
+
+  final GuideRecommendation guide;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body;
+    if (guide.coverage.passives == GuideSectionStatus.unavailable) {
+      body = const Text(
+        'Passive guidance unavailable in this guide.',
+        key: Key('guide-passives-unavailable'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else if (guide.coverage.passives == GuideSectionStatus.empty) {
+      body = const Text(
+        'No passive guidance supplied in this guide.',
+        key: Key('guide-passives-empty'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else {
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (var index = 0; index < guide.passives.length; index += 1)
+            _GuidePassiveRow(passive: guide.passives[index], index: index),
+        ],
+      );
+    }
+    return _Panel(
+      key: const Key('guide-passives-panel'),
+      title: 'Passive guidance',
+      children: <Widget>[body],
+    );
+  }
+}
+
+class _GuidePassiveRow extends StatelessWidget {
+  const _GuidePassiveRow({required this.passive, required this.index});
+
+  final GuidePassive passive;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final weaponSet = passive.weaponSet == null
+        ? ''
+        : ' · Weapon set ${passive.weaponSet}';
+    return Container(
+      key: ValueKey<String>('guide-passive-$index'),
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: pscMuted.withValues(alpha: 0.4)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(passive.id, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(
+            '${_levelRangeLabel(passive.levelRange)}$weaponSet · '
+            'Guidance: ${passive.additionalText ?? 'Not supplied'}',
+            style: const TextStyle(fontSize: 12, color: pscSecondary),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1905,6 +2259,72 @@ String? _supportName(List<SkillGemSnapshot> supports, GemId id) {
     }
   }
   return null;
+}
+
+String _guideProviderLabel(GuideProvider provider) {
+  return switch (provider) {
+    GuideProvider.mobalytics => 'Mobalytics',
+    GuideProvider.maxroll => 'Maxroll',
+    GuideProvider.unknown => 'Unidentified',
+  };
+}
+
+String _guideSectionStatusLabel(GuideSectionStatus status) {
+  return switch (status) {
+    GuideSectionStatus.unavailable => 'Unavailable',
+    GuideSectionStatus.empty => 'Explicitly empty',
+    GuideSectionStatus.populated => 'Supplied',
+  };
+}
+
+String _guideCoverageText(String label, GuideSectionStatus status, int count) {
+  final suffix = status == GuideSectionStatus.populated ? ' ($count)' : '';
+  return '$label: ${_guideSectionStatusLabel(status)}$suffix';
+}
+
+String _levelRangeLabel(GuideLevelRange? range) {
+  if (range == null) {
+    return 'Level not specified';
+  }
+  return 'Levels ${range.minLevel}-${range.maxLevel}';
+}
+
+String _guideLevelContext(GuideRecommendation guide) {
+  final ranges = <GuideLevelRange>[];
+  for (final passive in guide.passives) {
+    if (passive.levelRange != null) {
+      ranges.add(passive.levelRange!);
+    }
+  }
+  for (final skill in guide.skills) {
+    if (skill.levelRange != null) {
+      ranges.add(skill.levelRange!);
+    }
+    for (final support in skill.supportSkills) {
+      if (support.levelRange != null) {
+        ranges.add(support.levelRange!);
+      }
+    }
+  }
+  for (final hint in guide.inventorySlots) {
+    if (hint.levelRange != null) {
+      ranges.add(hint.levelRange!);
+    }
+  }
+  if (ranges.isEmpty) {
+    return 'Levels not specified';
+  }
+  var minLevel = ranges.first.minLevel;
+  var maxLevel = ranges.first.maxLevel;
+  for (final range in ranges.skip(1)) {
+    if (range.minLevel < minLevel) {
+      minLevel = range.minLevel;
+    }
+    if (range.maxLevel > maxLevel) {
+      maxLevel = range.maxLevel;
+    }
+  }
+  return 'Levels $minLevel-$maxLevel';
 }
 
 String _characterSummary(CharacterDetails? details) {

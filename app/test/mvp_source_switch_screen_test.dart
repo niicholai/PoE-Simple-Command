@@ -109,7 +109,7 @@ void main() {
       );
       expect(
         find.textContaining('Guide file import is added in P05.'),
-        findsOneWidget,
+        findsNothing,
       );
       final dropdown = tester.widget<DropdownButton<PlannerSourceOption>>(
         find.byKey(const Key('source-selector-dropdown')),
@@ -121,7 +121,7 @@ void main() {
       };
       expect(enabledByOption[PlannerSourceOption.characterSnapshot], isTrue);
       expect(enabledByOption[PlannerSourceOption.newPassiveTree], isFalse);
-      expect(enabledByOption[PlannerSourceOption.guideFile], isFalse);
+      expect(enabledByOption[PlannerSourceOption.guideFile], isTrue);
       expect(find.text('No active plan.'), findsOneWidget);
     },
   );

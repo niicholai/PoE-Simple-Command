@@ -1,6 +1,7 @@
 import '../calculator/calculator_contract.dart';
 import '../calculator/calculator_engine.dart';
 import '../calculator/process_calculator_engine.dart';
+import '../guide/guide_build_parser.dart';
 import '../save/planner_save_repository.dart';
 import '../save/save_exceptions.dart';
 import '../save/save_models.dart';
@@ -11,6 +12,7 @@ import 'planner_state.dart';
 import 'support_replacement_preview.dart';
 
 typedef Pob2FilePickerCallback = Future<String?> Function();
+typedef GuideFilePickerCallback = Future<String?> Function();
 
 enum MvpWorkflowPhase { idle, importing, previewing }
 
@@ -35,14 +37,16 @@ extension PlannerSourceOptionDetails on PlannerSourceOption {
     };
   }
 
-  bool get isAvailable => this == PlannerSourceOption.characterSnapshot;
+  bool get isAvailable =>
+      this == PlannerSourceOption.characterSnapshot ||
+      this == PlannerSourceOption.guideFile;
 
   String get unavailableReason {
     return switch (this) {
       PlannerSourceOption.characterSnapshot => '',
       PlannerSourceOption.newPassiveTree =>
         'New plan creation is added with passive tree editing in P09.',
-      PlannerSourceOption.guideFile => 'Guide file import is added in P05.',
+      PlannerSourceOption.guideFile => '',
     };
   }
 }
@@ -79,6 +83,8 @@ final class MvpWorkflowState {
   const MvpWorkflowState({
     this.plan,
     this.selectedPath,
+    this.guideRecommendation,
+    this.guidePath,
     this.targetChoices = const <SupportChoice>[],
     this.selectedTargetSupportId,
     this.replacementChoices = const <SupportChoice>[],
@@ -98,6 +104,8 @@ final class MvpWorkflowState {
 
   final PlannerState? plan;
   final String? selectedPath;
+  final GuideRecommendation? guideRecommendation;
+  final String? guidePath;
   final List<SupportChoice> targetChoices;
   final String? selectedTargetSupportId;
   final List<SupportChoice> replacementChoices;
@@ -159,6 +167,8 @@ final class MvpWorkflowState {
   MvpWorkflowState copyWith({
     Object? plan = _unset,
     Object? selectedPath = _unset,
+    Object? guideRecommendation = _unset,
+    Object? guidePath = _unset,
     Object? targetChoices = _unset,
     Object? selectedTargetSupportId = _unset,
     Object? replacementChoices = _unset,
@@ -180,6 +190,12 @@ final class MvpWorkflowState {
       selectedPath: identical(selectedPath, _unset)
           ? this.selectedPath
           : selectedPath as String?,
+      guideRecommendation: identical(guideRecommendation, _unset)
+          ? this.guideRecommendation
+          : guideRecommendation as GuideRecommendation?,
+      guidePath: identical(guidePath, _unset)
+          ? this.guidePath
+          : guidePath as String?,
       targetChoices: identical(targetChoices, _unset)
           ? this.targetChoices
           : List<SupportChoice>.unmodifiable(
@@ -234,8 +250,10 @@ final class MvpWorkflowState {
 final class MvpWorkflow {
   MvpWorkflow({
     required this.pickFile,
+    this.pickGuideFile,
     required this.engineProvider,
     this.importer = const Pob2XmlImporter(),
+    this.guideParser = const GuideBuildParser(),
     this.saveRepository,
     DateTime Function()? clock,
     Scenario? scenario,
@@ -256,8 +274,10 @@ final class MvpWorkflow {
   }
 
   final Pob2FilePickerCallback pickFile;
+  final GuideFilePickerCallback? pickGuideFile;
   final CalculatorEngine Function() engineProvider;
   final Pob2XmlImporter importer;
+  final GuideBuildParser guideParser;
   final PlannerSaveRepository? saveRepository;
   final DateTime Function() _clock;
   final Scenario scenario;
@@ -538,7 +558,22 @@ final class MvpWorkflow {
 
     String? path;
     try {
-      path = await pickFile();
+      final picker = source == PlannerSourceOption.guideFile
+          ? pickGuideFile
+          : pickFile;
+      if (picker == null) {
+        _state = _state.copyWith(
+          phase: MvpWorkflowPhase.idle,
+          error: const MvpWorkflowError(
+            kind: MvpWorkflowErrorKind.importFailed,
+            title: 'Import failed',
+            message: 'Guide file selection is not configured.',
+          ),
+        );
+        _notify();
+        return;
+      }
+      path = await picker();
     } catch (error) {
       _state = _state.copyWith(
         phase: MvpWorkflowPhase.idle,
@@ -553,6 +588,22 @@ final class MvpWorkflow {
     }
     if (path == null) {
       _state = _state.copyWith(phase: MvpWorkflowPhase.idle);
+      _notify();
+      return;
+    }
+
+    if (source == PlannerSourceOption.guideFile) {
+      try {
+        final guide = guideParser.importFile(
+          path,
+          importedAt: _clock().toUtc(),
+        );
+        _applyGuideRecommendation(guide, path);
+      } on GuideBuildException catch (error) {
+        _setImportFailure(error.message);
+      } catch (error) {
+        _setImportFailure(_describeError(error));
+      }
       _notify();
       return;
     }
@@ -627,6 +678,14 @@ final class MvpWorkflow {
       currentSave: null,
       cleanWorkingRevisionId: plan.working.id,
       cleanSelectedSkillGroupId: plan.selectedSkillGroupId,
+    );
+  }
+
+  void _applyGuideRecommendation(GuideRecommendation guide, String path) {
+    _state = MvpWorkflowState(
+      guideRecommendation: guide,
+      guidePath: path,
+      savedPlans: _state.savedPlans,
     );
   }
 
