@@ -1,0 +1,44 @@
+# P05 - Parse guide files
+
+Date: 2026-12-30
+
+## Scope
+
+Parse the GGG Build Planner `.build` JSON schema into a normalized guide recommendation model shared by Mobalytics and Maxroll exports. Preserve provider provenance, variant/name context, level ranges, passive guidance, skills and supports, and advisory inventory-slot hints while keeping missing and explicitly empty sections distinct.
+
+## Files and behavior
+
+- `app/lib/src/guide/guide_build_parser.dart` and `app/lib/guide.dart`:
+  - Added `GuideBuildParser` with `importFile`, `parseJsonString`, and `parseDocument`.
+  - Parses GGG Build Planner v1 fields: `name`, optional `author`/`link`/`description`/`ascendancy`/`variant`, `passives`, `skills`, and `inventory_slots`.
+  - Supports both string and object entries for passives, skills, and supports; preserves `additional_text` markup as supplied; parses `level_interval` arrays and scalar shorthands (`N` -> `[N, 100]`); validates `weapon_set`, slot coordinates, and field types.
+  - Infers provider from `link` (`mobalytics.gg` / `maxroll.gg`) and exposes provenance, section coverage (`unavailable`, `empty`, `populated`), and separate advisory `GuideGearHint` objects rather than concrete equipped items.
+  - Rejects malformed JSON, invalid UTF-8, missing/empty required fields, invalid nested types, unsupported `version` values, unreadable files, and files over 2 MiB.
+- `app/test/fixtures/guides/`:
+  - Added public GGG, Maxroll, and Mobalytics `.build` artifacts plus a source/attribution README.
+- `app/test/guide/guide_build_parser_test.dart`:
+  - Covers leveling and endgame artifacts from both providers, the official GGG string-entry sample, scalar intervals, provider detection, missing vs empty sections, malformed inputs, unsupported versions, and file read/UTF-8/size boundaries.
+
+## Observed provider coverage
+
+| Provider / artifact | Passives | Skills (supports) | Inventory hints | Other observed fields |
+| --- | --- | --- | --- | --- |
+| Mobalytics leveling (`0.5`) | 182 (53 with `weapon_set`; no `level_interval` or `additional_text`) | 10 (33 supports) | 15 (13 with intervals/text, 2 with `unique_name`) | name, author, link, ascendancy; no description/variant keys |
+| Mobalytics endgame (`0.5`) | 189 (57 with `weapon_set`; no `level_interval` or `additional_text`) | 10 (35 supports) | 13 (7 with intervals, 8 with text, 5 `unique_name`) | name, author, link, ascendancy; no description/variant keys |
+| Maxroll leveling (`1_0`) | 82 (all `[0, 100]`, all `additional_text`) | 10 (12 supports) | section absent (`unavailable`) | name, author, link, ascendancy; no description/variant keys |
+| Maxroll endgame (`1_0`) | 124 (all `[0, 100]`, all `additional_text`) | 13 (34 supports) | 15 (all `[0, 100]`, all text, 3 `unique_name`, slot coordinates) | name, author, link, ascendancy; no description/variant keys |
+| GGG official sample | 34 (25 strings, 9 objects with text) | 4 (8 supports: 6 strings, 2 objects) | 9 (text only, no intervals) | name, author, ascendancy; no link/description/variant/version |
+
+## Verification
+
+- `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+- `flutter analyze` -> `No issues found!`.
+- Focused guide parser tests -> 10 passed.
+- Full `flutter test` without runtime environment -> 138 passed, 10 skipped.
+
+## Limits
+
+- Parsing and normalized output only; file selection and guide display belong to P05B.
+- Inventory slots remain advisory hints; `.build` files do not provide concrete equipped item stats, so they are not converted to `EquipmentSlot` or used for calculation.
+- None of the provider artifacts carried a separate `variant` key; variant context is preserved in `name` (for example Maxroll `- Variant 1` and Mobalytics `Basic Setup`/`Endgame Setup`), while an explicit `variant` field is accepted when present.
+- The available public Mobalytics artifacts are `0.5` exports; both parsed with the same GGG v1 schema as the Maxroll `1_0` exports.

@@ -557,3 +557,24 @@
   - Focused importer/save tests -> 19 passed.
   - Full `flutter test` without runtime env -> 128 passed, 10 skipped.
 - Fixes and reasons: Fixed both re-review findings: unreadable equipped item records are unavailable/partial, and save selection keys are required with explicit null support.
+
+### 2026-12-30 follow-up. P04 lead engineer sign-off
+
+- P04 passed review on `63a1491`. Both follow-up regressions passed. Formatting, Flutter analysis, all 138 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+- [P05](docs/implementation/02-planner.md#p05-parse-guide-files) is ready for the owner's approval. See the [P04 sign-off](docs/implementation/P04-character-gear-skill-groups.md#lead-engineer-sign-off).
+
+## P05 - Parse guide files
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Parse GGG Build Planner `.build` JSON into a shared normalized recommendation model for Mobalytics and Maxroll exports, preserving provenance, variant/name, level ranges, skills/supports, passives, and advisory gear hints while distinguishing missing and empty sections.
+- Actual work:
+  - Added `app/lib/src/guide/guide_build_parser.dart` and exported it from `app/lib/guide.dart`: v1 JSON parsing with strict field validation, provider detection from `link`, optional `version` handling, scalar and array level intervals, string/object passives/skills/supports, advisory `GuideGearHint` entries, section coverage status, and README/size/UTF-8 errors.
+  - Added public GGG, Maxroll leveling/endgame, and Mobalytics leveling/endgame fixtures under `app/test/fixtures/guides/` with attribution notes.
+  - Added `app/test/guide/guide_build_parser_test.dart` covering both providers' leveling and endgame artifacts, official string-entry sample, scalar intervals, provider/variant fields, missing vs empty sections, malformed inputs, unsupported versions, and file boundaries.
+  - Added `docs/implementation/P05-parse-guide-files.md` with observed per-provider section coverage and gaps.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused guide parser tests -> 10 passed.
+  - Full `flutter test` without runtime env -> 138 passed, 10 skipped.
+- Fixes and reasons: Read guide files as bytes and decode UTF-8 explicitly so invalid UTF-8 reports a format error rather than a read error. Public Mobalytics artifacts available are 0.5 exports; all provider files used the shared GGG schema.

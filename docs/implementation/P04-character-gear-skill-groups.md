@@ -67,3 +67,9 @@ Two additional cases reproduced with the workflow fixture.
 - `app/lib/src/save/planner_save_codec.dart`: `state.selectedSkillGroupId` is required on read, accepts an explicit null, and rejects saves missing the key.
 - Added `app/test/fixtures/pob2_import_empty_item_fixture.xml` plus importer and save/reopen regressions for empty item records, missing selection keys, and explicit-null selection saves.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused importer/save tests -> 19 passed; full `flutter test` without runtime env -> 128 passed, 10 skipped.
+
+### Lead engineer sign-off
+
+P04 passed review on `63a1491`. An equipped slot with an unreadable item retains its item ID, reports unavailable details and partial gear coverage, and preserves that state after save and reopen. The save codec rejects a missing selection key and accepts an explicit null for plans with no comparison skill selected.
+
+Formatting, Flutter analysis, all 138 tests with pinned PoB2 0.28.1, and the Windows release build passed. [P05](02-planner.md#p05-parse-guide-files) is ready for the owner's approval.
