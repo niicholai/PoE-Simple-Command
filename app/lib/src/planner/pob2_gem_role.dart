@@ -4,6 +4,11 @@ enum Pob2GemRole { active, support, unknown }
 
 const Set<String> _verifiedNonGemActiveSkillIds = {'EnemyExplode'};
 
+String? pob2GemIdentity(XmlElement gemElement) {
+  return _nonEmptyAttribute(gemElement, 'gemId') ??
+      _nonEmptyAttribute(gemElement, 'skillId');
+}
+
 Pob2GemRole classifyPob2GemRole(XmlElement gemElement) {
   final gemId = _nonEmptyAttribute(gemElement, 'gemId');
   if (gemId != null) {

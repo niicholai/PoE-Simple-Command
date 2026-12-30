@@ -206,3 +206,35 @@
   - Real fixture tests (`flutter test test/planner/pob2_xml_import_real_test.dart` with runtime env) -> 3 passed; reordered pinned XML imported correctly and evaluated through the calculator at `totalDps=56.84375`, `manaCost=12`, matching PoB2.
   - `dart format --output=none --set-exit-if-changed lib test` -> 0 changed; `flutter analyze` -> `No issues found!`; full `flutter test` with real fixture env vars -> 39 passed.
 - Fixes and reasons: Fixed W06 role identification that assumed the first gem was active; reordered supports are now classified by verified identity and unverified groups report partial coverage.
+
+## W07 - Preview one support replacement
+
+- Date and status: 2026-12-29, ready for review (Lead engineer review due)
+- Intended work: Add a typed replace-support preview from the W06 imported fixture: clone the target revision for the candidate, evaluate baseline and candidate against the same selected skill and scenario, return measured deltas and warnings, reject invalid/unavailable targets, and preserve working/reference revisions. Verify against PoB2 desktop before/after values and run baseline, candidate, baseline again for runtime-state isolation.
+- Actual work:
+  - Added `app/lib/src/planner/support_replacement_preview.dart` (exported from `app/lib/planner.dart`) with `SupportGemTemplate`, `ReplaceSupportEdit`, `MetricDelta`, typed `PreviewWarning`, `SupportReplacementPreview`, and `PlannerPreviewService.previewSupportReplacement`.
+  - The preview validates the targeted skill group/support and replacement, builds a candidate revision with a new ID/parent and updated support snapshot/XML, sends baseline and candidate `CalculatorRequest`s with the same skill group/scenario/engine/game-data context, and returns per-metric baseline/candidate results with deltas only when both are measured plus warnings for missing/unsupported metrics. Invalid group/support targets, self-replacement, duplicate replacement supports, and malformed stored XML throw `PlannerPreviewException`.
+  - Extended `SkillGemSnapshot` with optional engine `gemId`/`skillId`; the W06 importer now fills them.
+  - Added `app/test/planner/support_replacement_preview_test.dart`, `app/test/planner/support_replacement_preview_real_test.dart`, and `docs/implementation/W07-support-replacement-preview.md`.
+- Outcome and verification:
+  - Controlled preview tests: `flutter test test/planner/support_replacement_preview_test.dart` -> 4 passed (baseline/candidate requests and deltas, original revision preservation, candidate XML re-import, warning/no-delta behavior, invalid targets, explicit target revision).
+  - Real pinned-runtime preview: `flutter test test/planner/support_replacement_preview_real_test.dart` with `PSC_POB2_RUNTIME`, `PSC_POB2_LUAJIT`, `PSC_POB2_BUILD_XML` -> 1 passed. Replacing `Prolonged Duration I` with `Multishot I` in selected group 3 (`Essence Drain`, `Pinnacle` / `82`) produced baseline `totalDps=56.84375` / `manaCost=12` and candidate `totalDps=29.425` / `manaCost=10`, deltas `-27.41875` dps / `-2` mana, no warnings. Running the same baseline request again after the candidate returned an identical reply (no leaked runtime state); reference and working XML stayed unchanged.
+  - PoB2 desktop `0.28.1` before/after on the pinned fixture (local evidence outside repo): `C:\Users\Niicholai\develop\pob2\w07-desktop-before.png` shows Hit DPS `56.8`, Mana Cost `12`; `C:\Users\Niicholai\develop\pob2\w07-desktop-after.png` shows Hit DPS `29.4`, Mana Cost `10`; matching the preview within display rounding. Review JPGs: `w07-desktop-before-review.jpg`, `w07-desktop-after-review.jpg`.
+  - `dart format --output=none --set-exit-if-changed lib test` -> 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Full `flutter test` with real fixture env vars -> 36 passed.
+- Fixes and reasons: None. Preview only; apply/undo, general gem editing, and UI wiring remain later work (W08 and Phase 2).
+
+### 2026-12-29 follow-up - W07 bind edit to selected group and unique candidates
+
+- Date and status: 2026-12-29, ready for review (Lead engineer review due)
+- Intended work: Reject replacement edits aimed at a group other than the selected comparison skill before evaluation, locate support XML nodes using the corrected importer identity/role rules, give differing candidate inputs distinct revision IDs, and rerun pinned, isolation, warning, and full-suite checks.
+- Actual work:
+  - `app/lib/src/planner/support_replacement_preview.dart`: rejects `edit.skillGroupId != state.selectedSkillGroupId` before engine calls; locates support XML nodes via shared `classifyPob2GemRole` / `pob2GemIdentity` rules from `pob2_gem_role.dart` instead of skipping the first gem; derives default candidate revision IDs from a SHA-256 fingerprint of candidate XML (`<target>-candidate-<16 hex>`).
+  - Added `crypto: ^3.0.8` (resolved offline); reused shared gem identity helper in the importer.
+  - Extended `app/test/planner/support_replacement_preview_test.dart` and `app/test/planner/support_replacement_preview_real_test.dart` for cross-group rejection, distinct default candidate IDs for enabled/disabled candidates, and replacement in reordered synthetic/real fixtures. Updated `docs/implementation/W07-support-replacement-preview.md`, including the W08 note to label the fixture damage metric **Hit DPS**.
+- Outcome and verification:
+  - `flutter test test/planner/support_replacement_preview_test.dart` -> 7 passed, including cross-group rejection with no engine requests and distinct candidate IDs on repeated previews of one working revision.
+  - Real preview tests with runtime env -> 2 passed: pinned comparison remains baseline `56.84375` / `12`, candidate `29.425` / `10`, baseline rerun identical; reordered pinned XML support replacement keeps `Essence Drain` active and `Swift Affliction I` intact while replacing `Prolonged Duration I` with `Multishot I`, with the same calculator values.
+  - `dart format --output=none --set-exit-if-changed lib test` -> 0 changed; `flutter analyze` -> `No issues found!`; full `flutter test` with real fixture env vars -> 43 passed.
+- Fixes and reasons: Fixed cross-group preview mismatch, positional support-node lookup, and fixed default candidate IDs that collided for different candidate XML. No shared contract change.

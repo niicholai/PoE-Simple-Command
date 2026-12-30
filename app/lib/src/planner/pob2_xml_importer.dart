@@ -454,7 +454,7 @@ _GemMapping? _mapGem(
   if (displayName == null) {
     return null;
   }
-  final identity = gemId ?? skillId;
+  final identity = pob2GemIdentity(gemElement);
   final id = GemId(identity ?? 'gem-$displayName');
   return _GemMapping(
     gem: SkillGemSnapshot(
@@ -464,6 +464,8 @@ _GemMapping? _mapGem(
       level: level != null && level >= 1 ? level : null,
       quality: quality != null && quality >= 0 ? quality : null,
       variantId: _nonEmptyAttribute(gemElement, 'variantId'),
+      gemId: gemId,
+      skillId: skillId,
       enabled: _parseBool(gemElement.getAttribute('enabled'), fallback: true),
     ),
     usedFallbackIdentity: identity == null,

@@ -152,6 +152,8 @@ final class SkillGemSnapshot {
     this.level,
     this.quality,
     this.variantId,
+    this.gemId,
+    this.skillId,
     this.enabled = true,
   }) {
     if (displayName.trim().isEmpty) {
@@ -163,6 +165,16 @@ final class SkillGemSnapshot {
     if (quality != null && quality! < 0) {
       throw const PlannerModelException('gem quality must not be negative.');
     }
+    if (gemId != null && gemId!.trim().isEmpty) {
+      throw const PlannerModelException(
+        'gem gemId must not be empty when present.',
+      );
+    }
+    if (skillId != null && skillId!.trim().isEmpty) {
+      throw const PlannerModelException(
+        'gem skillId must not be empty when present.',
+      );
+    }
   }
 
   final GemId id;
@@ -171,6 +183,8 @@ final class SkillGemSnapshot {
   final int? level;
   final int? quality;
   final String? variantId;
+  final String? gemId;
+  final String? skillId;
   final bool enabled;
 }
 
