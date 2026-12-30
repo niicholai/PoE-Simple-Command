@@ -403,7 +403,8 @@ final class PlannerState {
     required this.scenario,
     required this.engine,
     required this.gameData,
-  }) {
+    Object? instanceToken,
+  }) : instanceToken = instanceToken ?? Object() {
     if (reference.revision.id == working.id) {
       throw const PlannerModelException(
         'working revision id must differ from the reference revision id.',
@@ -441,6 +442,7 @@ final class PlannerState {
   final Scenario scenario;
   final EngineVersion engine;
   final GameDataVersion gameData;
+  final Object instanceToken;
 
   SourceCoverage get sourceCoverage => reference.sourceCoverage;
 
@@ -452,6 +454,7 @@ final class PlannerState {
       scenario: scenario,
       engine: engine,
       gameData: gameData,
+      instanceToken: instanceToken,
     );
   }
 

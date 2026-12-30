@@ -1,5 +1,6 @@
 import '../calculator/calculator_contract.dart';
 import 'planner_state.dart';
+import 'pob2_xml_importer.dart';
 import 'support_replacement_preview.dart';
 
 class PlannerEditException implements Exception {
@@ -30,6 +31,8 @@ final class PlannerCommand {
     required this.targetRevisionId,
     required this.candidateRevision,
     required this.reviewedRequest,
+    this.reviewedCandidateRequest,
+    this.planInstanceToken,
   }) {
     if (label.trim().isEmpty) {
       throw const PlannerCommandValidationException(
@@ -57,6 +60,8 @@ final class PlannerCommand {
       targetRevisionId: preview.targetRevisionId,
       candidateRevision: preview.candidateRevision,
       reviewedRequest: preview.baselineRequest,
+      reviewedCandidateRequest: preview.candidateRequest,
+      planInstanceToken: preview.planInstanceToken,
     );
   }
 
@@ -64,6 +69,8 @@ final class PlannerCommand {
   final RevisionId targetRevisionId;
   final PlannerRevision candidateRevision;
   final CalculatorRequest reviewedRequest;
+  final CalculatorRequest? reviewedCandidateRequest;
+  final Object? planInstanceToken;
 }
 
 final class PlannerHistoryEntry {
@@ -158,6 +165,13 @@ final class PlannerWorkspace {
   }
 
   void _validateCommand(PlannerCommand command) {
+    final planToken = command.planInstanceToken;
+    if (planToken == null || !identical(planToken, state.instanceToken)) {
+      throw const StalePlannerCommandException(
+        'The reviewed plan is no longer the active plan instance. Re-preview '
+        'before applying.',
+      );
+    }
     final working = state.working;
     if (command.targetRevisionId != working.id) {
       throw StalePlannerCommandException(
@@ -218,5 +232,125 @@ final class PlannerWorkspace {
         'Candidate revision ID must differ from the current working revision.',
       );
     }
+    _validateCandidateState(command, selectedGroup);
   }
+
+  void _validateCandidateState(
+    PlannerCommand command,
+    SkillGroupSnapshot selectedGroup,
+  ) {
+    final candidate = command.candidateRevision;
+    final candidateRequest = command.reviewedCandidateRequest;
+    if (candidateRequest == null) {
+      throw const StalePlannerCommandException(
+        'This command is not bound to a reviewed candidate calculation. '
+        'Re-preview before applying.',
+      );
+    }
+    if (candidateRequest.buildRevision != candidate.id.value) {
+      throw const StalePlannerCommandException(
+        'The reviewed candidate request targets a different revision.',
+      );
+    }
+    if (candidateRequest.input.format != candidate.input.format ||
+        candidateRequest.input.xml != candidate.input.xml) {
+      throw const StalePlannerCommandException(
+        'The candidate revision does not match the reviewed candidate input. '
+        'Re-preview before applying.',
+      );
+    }
+    if (candidateRequest.skillGroup.index !=
+            command.reviewedRequest.skillGroup.index ||
+        candidateRequest.scenario.enemyPreset !=
+            command.reviewedRequest.scenario.enemyPreset ||
+        candidateRequest.scenario.areaLevel !=
+            command.reviewedRequest.scenario.areaLevel ||
+        candidateRequest.engine.version !=
+            command.reviewedRequest.engine.version ||
+        candidateRequest.gameData.version !=
+            command.reviewedRequest.gameData.version) {
+      throw const StalePlannerCommandException(
+        'The reviewed candidate calculation context does not match the '
+        'reviewed baseline context.',
+      );
+    }
+    if (candidate.input.format != BuildInputFormat.pob2Xml) {
+      throw PlannerCommandValidationException(
+        'Candidate input format "${candidate.input.format.wireName}" is not '
+        'supported.',
+      );
+    }
+    final candidateGroup = candidate.snapshot.findSkillGroup(
+      state.selectedSkillGroupId,
+    );
+    if (candidateGroup == null) {
+      throw PlannerCommandValidationException(
+        'Candidate revision is missing the selected skill group '
+        '"${state.selectedSkillGroupId.value}".',
+      );
+    }
+    if (candidateGroup.index != candidateRequest.skillGroup.index) {
+      throw PlannerCommandValidationException(
+        'Candidate skill group index ${candidateGroup.index} does not match '
+        'the reviewed skill group index '
+        '${candidateRequest.skillGroup.index}.',
+      );
+    }
+    if (candidateGroup.index != selectedGroup.index) {
+      throw const PlannerCommandValidationException(
+        'Candidate skill group index does not match the working revision.',
+      );
+    }
+    final Pob2ImportResult imported;
+    try {
+      imported = const Pob2XmlImporter().importXml(
+        candidate.input.xml,
+        sourceName: 'candidate.xml',
+      );
+    } on Pob2ImportException catch (error) {
+      throw PlannerCommandValidationException(
+        'Candidate revision input XML is invalid: ${error.message}',
+        cause: error,
+      );
+    }
+    if (imported.selectedSkillGroupId != state.selectedSkillGroupId) {
+      throw const PlannerCommandValidationException(
+        'Candidate input XML selected skill group does not match the active '
+        'plan skill group.',
+      );
+    }
+    final importedGroup = imported.snapshot.findSkillGroup(
+      state.selectedSkillGroupId,
+    );
+    if (importedGroup == null) {
+      throw const PlannerCommandValidationException(
+        'Candidate input XML is missing the selected skill group.',
+      );
+    }
+    if (importedGroup.index != candidateGroup.index ||
+        importedGroup.activeSkill.displayName !=
+            candidateGroup.activeSkill.displayName ||
+        !_sameStrings(
+          importedGroup.supports.map((gem) => gem.displayName),
+          candidateGroup.supports.map((gem) => gem.displayName),
+        )) {
+      throw const PlannerCommandValidationException(
+        'Candidate revision snapshot does not match its input XML.',
+      );
+    }
+  }
+}
+
+bool _sameStrings(Iterable<String> left, Iterable<String> right) {
+  final leftList = left.toList();
+  final rightList = right.toList();
+  if (leftList.length != rightList.length) {
+    return false;
+  }
+  for (var index = 0; index < leftList.length; index += 1) {
+    if (leftList[index] != rightList[index]) {
+      return false;
+    }
+  }
+  return true;
 }

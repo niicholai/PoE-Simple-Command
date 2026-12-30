@@ -327,3 +327,21 @@
 
 - Reviewed `f9bf552`. Formatting, Flutter analysis, all 77 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
 - P01 needs two corrections before P02. The shared command accepted a substituted candidate that had never been evaluated, and a genuine preview applied across separate imports with identical calculator inputs. The [P01 review](docs/implementation/P01-apply-undo.md#lead-engineer-review) records the probes and required regressions.
+
+### 2026-12-30 follow-up - P01 review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Bind apply to the evaluated candidate and calculation context, validate candidate state before inserting history, and bind confirmation to the originating plan instance so source changes or reopen invalidate outstanding reviews even with identical XML and revision IDs. Add regressions for a substituted same-ID candidate and two independent imports, keeping the existing first-screen apply/undo and two-edit undo checks.
+- Actual work:
+  - `app/lib/src/planner/planner_state.dart`: added an in-memory `instanceToken` preserved by `withWorkingRevision` and fresh for new imports/reopens/state instances.
+  - `app/lib/src/planner/support_replacement_preview.dart`: retained `candidateRequest` and `planInstanceToken` in previews.
+  - `app/lib/src/planner/planner_commands.dart`: bound `PlannerCommand` to the reviewed candidate request and plan instance token; validated candidate revision input against the reviewed candidate request and calculation context, re-imported candidate XML, and checked selected group/active skill/supports match before adding history. Missing bindings, substituted candidates, malformed XML/empty snapshots, and cross-plan previews are rejected without changing working revision, reference, or history.
+  - `app/test/planner/planner_apply_undo_test.dart`: added regressions for a substituted candidate with the same ID (genuine and forged candidate requests) and a genuine plan-A preview applied to an independent plan-B import with identical XML and revision IDs; updated the scenario-staleness probe to keep the same plan token.
+  - Updated `docs/implementation/P01-apply-undo.md` with the review correction record.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P01 tests -> 8 passed, including the two new correction regressions; existing two-edit reverse-order undo and first-screen apply/undo tests still pass.
+  - Full `flutter test` without runtime env -> 69 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 79 passed.
+  - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+- Fixes and reasons: Fixed both lead-engineer findings: applied edits are now bound to the evaluated candidate and the originating plan instance, and candidate state is validated before history insertion. Rejection paths leave the working revision, reference, and history unchanged.

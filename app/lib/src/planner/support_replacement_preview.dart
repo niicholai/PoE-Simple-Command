@@ -163,6 +163,8 @@ final class SupportReplacementPreview {
     required this.targetRevisionId,
     required this.candidateRevision,
     required this.baselineRequest,
+    required this.candidateRequest,
+    required this.planInstanceToken,
     required this.baselineReply,
     required this.candidateReply,
     required Map<MetricKey, MetricDelta> metrics,
@@ -174,6 +176,8 @@ final class SupportReplacementPreview {
   final RevisionId targetRevisionId;
   final PlannerRevision candidateRevision;
   final CalculatorRequest baselineRequest;
+  final CalculatorRequest candidateRequest;
+  final Object planInstanceToken;
   final CalculatorReply baselineReply;
   final CalculatorReply candidateReply;
   final Map<MetricKey, MetricDelta> metrics;
@@ -367,6 +371,8 @@ final class PlannerPreviewService {
       targetRevisionId: target.id,
       candidateRevision: candidateRevision,
       baselineRequest: baselineRequest,
+      candidateRequest: candidateRequest,
+      planInstanceToken: state.instanceToken,
       baselineReply: baselineReply,
       candidateReply: candidateReply,
       metrics: metrics,
