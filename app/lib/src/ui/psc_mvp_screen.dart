@@ -17,6 +17,7 @@ class PscMvpScreen extends StatefulWidget {
 
 class _PscMvpScreenState extends State<PscMvpScreen> {
   final TextEditingController _saveNameController = TextEditingController();
+  final TextEditingController _shareCodeController = TextEditingController();
   Object? _lastPlanToken;
   late MvpWorkflow _workflow;
   late bool _ownsWorkflow;
@@ -70,6 +71,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
       _workflow.dispose();
     }
     _saveNameController.dispose();
+    _shareCodeController.dispose();
     super.dispose();
   }
 
@@ -105,6 +107,11 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                 ],
                 const SizedBox(height: 16),
                 _SourceSwitcher(state: state, workflow: _workflow),
+                const SizedBox(height: 16),
+                _ShareCodePanel(
+                  workflow: _workflow,
+                  controller: _shareCodeController,
+                ),
                 const SizedBox(height: 16),
                 if (_workflow.supportsSaving) ...<Widget>[
                   _SavePanel(
@@ -165,8 +172,8 @@ class _Header extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Open a PoB2 XML file, inspect its source and selected skill, '
-                'and preview one support replacement.',
+                'Open a PoB2 XML file or paste a share code, inspect its source '
+                'and selected skill, and preview one support replacement.',
                 style: theme.textTheme.bodyMedium?.copyWith(color: pscInk),
               ),
             ],
@@ -376,6 +383,60 @@ class _SourceSwitcher extends StatelessWidget {
   }
 }
 
+class _ShareCodePanel extends StatelessWidget {
+  const _ShareCodePanel({required this.workflow, required this.controller});
+
+  final MvpWorkflow workflow;
+  final TextEditingController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = workflow.state;
+    return _Panel(
+      key: const Key('share-code-panel'),
+      title: 'PoB2 share code',
+      children: <Widget>[
+        const Text(
+          'Paste a PoB2 share code to import it through the same XML importer '
+          'as a build file. Share links and gallery URLs are not supported.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            SizedBox(
+              width: 620,
+              child: TextField(
+                key: const Key('share-code-field'),
+                controller: controller,
+                enabled: !state.isBusy,
+                minLines: 2,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Share code',
+                  hintText: 'Paste PoB2 share code',
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              key: const Key('import-share-code-button'),
+              onPressed: state.isBusy
+                  ? null
+                  : () {
+                      workflow.importShareCode(controller.text);
+                    },
+              icon: const Icon(Icons.content_paste_go),
+              label: const Text('Import share code'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _PendingSwitchPrompt extends StatelessWidget {
   const _PendingSwitchPrompt({
     required this.state,
@@ -393,7 +454,9 @@ class _PendingSwitchPrompt extends StatelessWidget {
     final reopenId = state.pendingReopenSaveId;
     String targetDescription;
     if (target != null) {
-      targetDescription = 'Switching source to ${target.label}';
+      targetDescription = state.pendingShareCode != null
+          ? 'Importing the PoB2 share code'
+          : 'Switching source to ${target.label}';
     } else {
       final reopenName = state.savedPlans
           .where((summary) => summary.id == reopenId)
@@ -635,7 +698,7 @@ class _EmptyState extends StatelessWidget {
           ),
           SizedBox(height: 8),
           Text(
-            'Use "Open PoB2 file" to choose a PoB2 XML save. The imported '
+            'Use "Open PoB2 file" or paste a PoB2 share code. The imported '
             'source, selected skill, and a verified support replacement will '
             'appear here.',
           ),

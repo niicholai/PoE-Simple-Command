@@ -61,7 +61,9 @@ Future<void> _selectCharacterSnapshotSource(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.tap(dropdown);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Character snapshot (PoB2 XML)').last);
+  await tester.tap(
+    find.text('Character snapshot (PoB2 XML or share code)').last,
+  );
   await tester.pumpAndSettle();
 }
 

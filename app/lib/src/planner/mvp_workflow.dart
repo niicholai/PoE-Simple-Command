@@ -4,6 +4,7 @@ import '../calculator/process_calculator_engine.dart';
 import '../save/planner_save_repository.dart';
 import '../save/save_exceptions.dart';
 import '../save/save_models.dart';
+import 'pob2_share_code.dart';
 import 'pob2_xml_importer.dart';
 import 'planner_commands.dart';
 import 'planner_state.dart';
@@ -27,7 +28,8 @@ enum PlannerSourceOption { characterSnapshot, newPassiveTree, guideFile }
 extension PlannerSourceOptionDetails on PlannerSourceOption {
   String get label {
     return switch (this) {
-      PlannerSourceOption.characterSnapshot => 'Character snapshot (PoB2 XML)',
+      PlannerSourceOption.characterSnapshot =>
+        'Character snapshot (PoB2 XML or share code)',
       PlannerSourceOption.newPassiveTree => 'New plan (passive tree)',
       PlannerSourceOption.guideFile => 'Guide file (Mobalytics/Maxroll)',
     };
@@ -90,6 +92,7 @@ final class MvpWorkflowState {
     this.cleanWorkingRevisionId,
     this.pendingSourceSwitch,
     this.pendingReopenSaveId,
+    this.pendingShareCode,
   });
 
   final PlannerState? plan;
@@ -107,11 +110,14 @@ final class MvpWorkflowState {
   final RevisionId? cleanWorkingRevisionId;
   final PlannerSourceOption? pendingSourceSwitch;
   final SaveId? pendingReopenSaveId;
+  final String? pendingShareCode;
 
   bool get isBusy => phase != MvpWorkflowPhase.idle;
 
   bool get hasPendingPlanChange =>
-      pendingSourceSwitch != null || pendingReopenSaveId != null;
+      pendingSourceSwitch != null ||
+      pendingReopenSaveId != null ||
+      pendingShareCode != null;
 
   bool get hasUnsavedEdits {
     final currentPlan = plan;
@@ -163,6 +169,7 @@ final class MvpWorkflowState {
     Object? cleanWorkingRevisionId = _unset,
     Object? pendingSourceSwitch = _unset,
     Object? pendingReopenSaveId = _unset,
+    Object? pendingShareCode = _unset,
   }) {
     return MvpWorkflowState(
       plan: identical(plan, _unset) ? this.plan : plan as PlannerState?,
@@ -210,6 +217,9 @@ final class MvpWorkflowState {
       pendingReopenSaveId: identical(pendingReopenSaveId, _unset)
           ? this.pendingReopenSaveId
           : pendingReopenSaveId as SaveId?,
+      pendingShareCode: identical(pendingShareCode, _unset)
+          ? this.pendingShareCode
+          : pendingShareCode as String?,
     );
   }
 }
@@ -279,6 +289,47 @@ final class MvpWorkflow {
     return requestSourceSwitch(PlannerSourceOption.characterSnapshot);
   }
 
+  Future<void> importShareCode(String code) async {
+    if (_state.isBusy) {
+      return;
+    }
+    final trimmed = code.trim();
+    try {
+      const Pob2ShareCodeDecoder().decodeXml(trimmed);
+    } on Pob2ShareCodeException catch (error) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.importFailed,
+          title: 'Import failed',
+          message: error.message,
+        ),
+      );
+      _notify();
+      return;
+    } catch (error) {
+      _state = _state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.importFailed,
+          title: 'Import failed',
+          message: _describeError(error),
+        ),
+      );
+      _notify();
+      return;
+    }
+    if (_state.plan != null && _state.hasUnsavedEdits) {
+      _state = _state.copyWith(
+        pendingSourceSwitch: PlannerSourceOption.characterSnapshot,
+        pendingReopenSaveId: null,
+        pendingShareCode: trimmed,
+        error: null,
+      );
+      _notify();
+      return;
+    }
+    await _performShareCodeImport(trimmed);
+  }
+
   Future<void> requestSourceSwitch(PlannerSourceOption source) async {
     if (_state.isBusy) {
       return;
@@ -300,6 +351,7 @@ final class MvpWorkflow {
       _state = _state.copyWith(
         pendingSourceSwitch: source,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: null,
       );
       _notify();
@@ -315,6 +367,7 @@ final class MvpWorkflow {
     _state = _state.copyWith(
       pendingSourceSwitch: null,
       pendingReopenSaveId: null,
+      pendingShareCode: null,
     );
     _notify();
   }
@@ -325,16 +378,22 @@ final class MvpWorkflow {
     }
     final pendingSource = _state.pendingSourceSwitch;
     final pendingReopen = _state.pendingReopenSaveId;
-    if (pendingSource == null && pendingReopen == null) {
+    final pendingShareCode = _state.pendingShareCode;
+    if (pendingSource == null &&
+        pendingReopen == null &&
+        pendingShareCode == null) {
       return;
     }
     _state = _state.copyWith(
       pendingSourceSwitch: null,
       pendingReopenSaveId: null,
+      pendingShareCode: null,
       error: null,
     );
     _notify();
-    if (pendingSource != null) {
+    if (pendingShareCode != null) {
+      await _performShareCodeImport(pendingShareCode);
+    } else if (pendingSource != null) {
       await _performSourceSwitch(pendingSource);
     } else if (pendingReopen != null) {
       _performOpenSavedPlan(pendingReopen);
@@ -348,7 +407,10 @@ final class MvpWorkflow {
     final state = _state;
     final pendingSource = state.pendingSourceSwitch;
     final pendingReopen = state.pendingReopenSaveId;
-    if (pendingSource == null && pendingReopen == null) {
+    final pendingShareCode = state.pendingShareCode;
+    if (pendingSource == null &&
+        pendingReopen == null &&
+        pendingShareCode == null) {
       return;
     }
     final plan = state.plan;
@@ -356,6 +418,7 @@ final class MvpWorkflow {
       _state = state.copyWith(
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -370,6 +433,7 @@ final class MvpWorkflow {
       _state = state.copyWith(
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -397,10 +461,13 @@ final class MvpWorkflow {
         cleanWorkingRevisionId: plan.working.id,
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: null,
       );
       _notify();
-      if (pendingSource != null) {
+      if (pendingShareCode != null) {
+        await _performShareCodeImport(pendingShareCode);
+      } else if (pendingSource != null) {
         await _performSourceSwitch(pendingSource);
       } else if (pendingReopen != null) {
         _performOpenSavedPlan(pendingReopen);
@@ -409,6 +476,7 @@ final class MvpWorkflow {
       _state = state.copyWith(
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -420,6 +488,7 @@ final class MvpWorkflow {
       _state = state.copyWith(
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.saveFailed,
           title: 'Save failed',
@@ -449,6 +518,7 @@ final class MvpWorkflow {
       error: null,
       pendingSourceSwitch: null,
       pendingReopenSaveId: null,
+      pendingShareCode: null,
     );
     _notify();
 
@@ -475,32 +545,7 @@ final class MvpWorkflow {
 
     try {
       final imported = importer.importFile(path, importedAt: _clock().toUtc());
-      final selectedSkillGroupId = imported.selectedSkillGroupId;
-      if (selectedSkillGroupId == null) {
-        throw const Pob2ImportException(
-          'No verified selected skill group was found in this PoB2 file.',
-        );
-      }
-      final plan = PlannerState.fromReference(
-        reference: imported.reference,
-        workingId: RevisionId('working-1'),
-        selectedSkillGroupId: selectedSkillGroupId,
-        scenario: scenario,
-        engine: engine,
-        gameData: gameData,
-      );
-      final choices = _buildChoices(plan);
-      _state = MvpWorkflowState(
-        plan: plan,
-        selectedPath: path,
-        targetChoices: choices.targets,
-        selectedTargetSupportId: choices.selectedTargetId,
-        replacementChoices: choices.replacements,
-        selectedReplacementGemId: choices.selectedReplacementGemId,
-        savedPlans: _state.savedPlans,
-        currentSave: null,
-        cleanWorkingRevisionId: plan.working.id,
-      );
+      _applyImportedPlan(imported, selectedPath: path);
     } on Pob2ImportException catch (error) {
       _setImportFailure(error.message);
     } on PlannerModelException catch (error) {
@@ -509,6 +554,65 @@ final class MvpWorkflow {
       _setImportFailure(_describeError(error));
     }
     _notify();
+  }
+
+  Future<void> _performShareCodeImport(String code) async {
+    _state = _state.copyWith(
+      phase: MvpWorkflowPhase.importing,
+      error: null,
+      pendingSourceSwitch: null,
+      pendingReopenSaveId: null,
+      pendingShareCode: null,
+    );
+    _notify();
+
+    try {
+      final xml = const Pob2ShareCodeDecoder().decodeXml(code);
+      final imported = importer.importXml(
+        xml,
+        sourceName: 'PoB2 share code',
+        importedAt: _clock().toUtc(),
+      );
+      _applyImportedPlan(imported);
+    } on Pob2ShareCodeException catch (error) {
+      _setImportFailure(error.message);
+    } on Pob2ImportException catch (error) {
+      _setImportFailure(error.message);
+    } on PlannerModelException catch (error) {
+      _setImportFailure(error.message);
+    } catch (error) {
+      _setImportFailure(_describeError(error));
+    }
+    _notify();
+  }
+
+  void _applyImportedPlan(Pob2ImportResult imported, {String? selectedPath}) {
+    final selectedSkillGroupId = imported.selectedSkillGroupId;
+    if (selectedSkillGroupId == null) {
+      throw const Pob2ImportException(
+        'No verified selected skill group was found in this PoB2 file.',
+      );
+    }
+    final plan = PlannerState.fromReference(
+      reference: imported.reference,
+      workingId: RevisionId('working-1'),
+      selectedSkillGroupId: selectedSkillGroupId,
+      scenario: scenario,
+      engine: engine,
+      gameData: gameData,
+    );
+    final choices = _buildChoices(plan);
+    _state = MvpWorkflowState(
+      plan: plan,
+      selectedPath: selectedPath,
+      targetChoices: choices.targets,
+      selectedTargetSupportId: choices.selectedTargetId,
+      replacementChoices: choices.replacements,
+      selectedReplacementGemId: choices.selectedReplacementGemId,
+      savedPlans: _state.savedPlans,
+      currentSave: null,
+      cleanWorkingRevisionId: plan.working.id,
+    );
   }
 
   void _setImportFailure(String message) {
@@ -617,6 +721,7 @@ final class MvpWorkflow {
       _state = _state.copyWith(
         pendingReopenSaveId: id,
         pendingSourceSwitch: null,
+        pendingShareCode: null,
         error: null,
       );
       _notify();
@@ -631,6 +736,7 @@ final class MvpWorkflow {
       _state = _state.copyWith(
         pendingSourceSwitch: null,
         pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: const MvpWorkflowError(
           kind: MvpWorkflowErrorKind.loadFailed,
           title: 'Reopen failed',

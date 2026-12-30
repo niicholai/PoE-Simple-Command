@@ -1,0 +1,75 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:psc/planner.dart';
+
+const String _fixtureCodePath = 'test/fixtures/pob2_workflow_fixture.sharecode';
+const String _fixtureXmlPath = 'test/fixtures/pob2_workflow_fixture.xml';
+
+String _encodeShareCode(String xml, {bool useGzip = false}) {
+  final bytes = utf8.encode(xml);
+  final compressed = useGzip ? gzip.encode(bytes) : zlib.encode(bytes);
+  return base64Url.encode(compressed).replaceAll('=', '');
+}
+
+void main() {
+  group('PoB2 share code decoder', () {
+    test('decodes the matching fixture share code to the same XML', () {
+      final expected = File(_fixtureXmlPath).readAsStringSync();
+      final code = File(_fixtureCodePath).readAsStringSync();
+
+      final decoded = const Pob2ShareCodeDecoder().decodeXml(code);
+
+      expect(decoded, expected);
+    });
+
+    test('accepts zlib, gzip, URL-safe Base64, padding, and whitespace', () {
+      const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
+      final zlibCode = _encodeShareCode(xml);
+      final gzipCode = _encodeShareCode(xml, useGzip: true);
+      final wrapped =
+          '${zlibCode.substring(0, 8)}\n  '
+          '${zlibCode.substring(8)}===';
+
+      expect(const Pob2ShareCodeDecoder().decodeXml(zlibCode), xml);
+      expect(const Pob2ShareCodeDecoder().decodeXml(gzipCode), xml);
+      expect(const Pob2ShareCodeDecoder().decodeXml(wrapped), xml);
+    });
+
+    test('rejects empty, link, and malformed input', () {
+      const decoder = Pob2ShareCodeDecoder();
+
+      expect(
+        () => decoder.decodeXml('   '),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+      expect(
+        () => decoder.decodeXml('https://pobb.in/abc123'),
+        throwsA(isA<Pob2ShareCodeUnsupportedException>()),
+      );
+      expect(
+        () => decoder.decodeXml('not+a+valid+share+code!'),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+      expect(
+        () => decoder.decodeXml('AAAAA'),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+    });
+
+    test('enforces input and decoded-output limits', () {
+      const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
+      final code = _encodeShareCode(xml);
+
+      expect(
+        () => const Pob2ShareCodeDecoder(maxCodeLength: 4).decodeXml(code),
+        throwsA(isA<Pob2ShareCodeLimitException>()),
+      );
+      expect(
+        () => const Pob2ShareCodeDecoder(maxDecodedBytes: 8).decodeXml(code),
+        throwsA(isA<Pob2ShareCodeLimitException>()),
+      );
+    });
+  });
+}

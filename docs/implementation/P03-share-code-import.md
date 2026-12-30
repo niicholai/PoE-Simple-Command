@@ -1,0 +1,43 @@
+# P03 - Add PoB2 share-code import
+
+Date: 2026-12-30
+
+## Scope
+
+Add a verified PoB2 share-code input route to the character snapshot entry point. Codes are decoded and passed through the existing XML importer so the resulting snapshot, reference XML, and baseline calculator request match the matching XML file fixture. Invalid, unsupported, and oversized input preserves the active plan.
+
+## Files and behavior
+
+- `app/lib/src/planner/pob2_share_code.dart`:
+  - Fixed the gzip decoder compile error by using `dart:io`'s `gzip.decoder`.
+  - Added `Pob2ShareCodeDecoder` with URL-safe/standard Base64 normalization, optional padding, whitespace stripping, and zlib or gzip decompression.
+  - Rejects empty codes, share links/gallery URLs, invalid characters, malformed padding/length, invalid UTF-8, and empty decoded output.
+  - Enforces a 512 KiB input-character limit and a 4 MiB decoded-output limit with dedicated limit exceptions.
+- `app/lib/src/planner/mvp_workflow.dart`:
+  - Added `importShareCode` and the `pendingShareCode` workflow state so dirty share-code imports use the existing Save/Discard/Cancel plan-change decision before replacing the active plan.
+  - Share-code imports decode to XML, call the existing `Pob2XmlImporter.importXml` path, preserve the active plan/history/preview on failure, and record the provenance source name as `PoB2 share code`.
+  - Character snapshot source label now describes both PoB2 XML and share-code input.
+- `app/lib/src/ui/psc_mvp_screen.dart`:
+  - Added the `PoB2 share code` entry panel with a multiline code field and import action.
+  - The pending-change prompt identifies a share-code import, and failed codes show the normal import error without clearing the active plan.
+- `app/lib/planner.dart`: exports the share-code decoder.
+- `app/README.md` documents XML/share-code entry and rejection behavior.
+- Tests:
+  - `app/test/planner/pob2_share_code_test.dart`: matching fixture decode, zlib/gzip/URL-safe/whitespace variants, malformed and unsupported input, and input/decoded-output limits.
+  - `app/test/planner/mvp_share_code_test.dart`: equivalent XML/share-code snapshot and baseline request comparison, invalid/oversized preservation, and dirty share-code prompt/Cancel/Discard behavior.
+  - `app/test/mvp_share_code_screen_test.dart`: paste-and-import through the character entry point, invalid-code preservation, and dirty import prompt/Cancel.
+  - `app/test/fixtures/pob2_workflow_fixture.sharecode`: matching code derived from `pob2_workflow_fixture.xml`.
+
+## Verification
+
+- `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+- `flutter analyze` -> `No issues found!`.
+- Focused share-code/source tests -> 20 passed.
+- Full `flutter test` without runtime environment -> 104 passed, 10 skipped (real pinned-runtime tests remain opt-in).
+- Baseline comparison used the deterministic stub calculator in workflow tests; no live PoB2 runtime was configured in this session.
+
+## Limits
+
+- Gallery URLs, account access, and PoB2 share links remain unsupported.
+- The matching share-code fixture is derived from the existing workflow XML fixture; no personal/real share code was present in the workspace.
+- Real pinned-runtime share-code import baseline remains covered by the existing opt-in runtime tests once the runtime environment is supplied.

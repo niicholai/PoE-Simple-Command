@@ -435,3 +435,22 @@
 - P02 passed review on `d6ee6fa`. The dirty Reopen and interrupted-save regressions passed. A separate Windows check forced a real replacement failure and verified that the previous contents survived and that a retry succeeded.
 - Formatting, Flutter analysis, all 29 focused tests, all 103 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
 - [P03](docs/implementation/02-planner.md#p03-add-pob2-share-code-import) is ready for the owner's approval. See the [P02 sign-off](docs/implementation/P02-source-switching.md#lead-engineer-sign-off).
+
+## P03 - Add PoB2 share-code import
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Add PoB2 share-code entry to the character snapshot route, decode verified codes through the existing XML importer, report invalid/unsupported/oversized input without replacing the active plan, and verify equivalent XML/share-code snapshots and baseline calculations.
+- Actual work:
+  - `app/lib/src/planner/pob2_share_code.dart`: fixed the gzip decoder compile error (`gzip.decoder`) and retained zlib/gzip decoding, URL-safe/standard Base64 normalization, malformed/unsupported input checks, 512 KiB input limit, and 4 MiB decoded-output limit.
+  - `app/lib/src/planner/mvp_workflow.dart`: added `importShareCode`, `pendingShareCode`, dirty-state Save/Discard/Cancel routing for share-code imports, XML importer handoff, and active-plan preservation on failure; exported the decoder from `app/lib/planner.dart`.
+  - `app/lib/src/ui/psc_mvp_screen.dart`: added the `PoB2 share code` input panel and pending prompt description; updated source label and entry guidance.
+  - Added `app/test/fixtures/pob2_workflow_fixture.sharecode` matching the existing workflow XML fixture.
+  - Added tests `app/test/planner/pob2_share_code_test.dart` (4 decoder cases), `app/test/planner/mvp_share_code_test.dart` (4 workflow cases), and `app/test/mvp_share_code_screen_test.dart` (3 widget cases); updated the P02 source-selector label test.
+  - Added `docs/implementation/P03-share-code-import.md` and updated `app/README.md`.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused share-code and source tests -> 20 passed.
+  - Full `flutter test` without runtime env -> 104 passed, 10 skipped.
+  - Equivalent XML/share-code tests compare the full snapshot description, reference XML, baseline/candidate calculator requests, and stub baseline/candidate replies; invalid/oversized preservation and dirty Cancel/Discard are covered.
+- Fixes and reasons: Fixed the draft `GZipDecoder` compile error by using `dart:io`'s `gzip.decoder`; the draft otherwise compiled after wiring. Matching share-code fixture derived from the existing synthetic workflow XML fixture because no personal/real share code was present in the workspace.
