@@ -167,7 +167,7 @@ void main() {
     await tester.tap(find.byKey(const Key('open-pob2-file-button')));
     await tester.pump();
     expect(find.byKey(const Key('busy-indicator')), findsOneWidget);
-    expect(find.text('Importing PoB2 file...'), findsOneWidget);
+    expect(find.text('Importing source...'), findsOneWidget);
 
     picker.complete(_fixturePath);
     await tester.pumpAndSettle();

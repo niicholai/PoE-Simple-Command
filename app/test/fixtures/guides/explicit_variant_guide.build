@@ -1,0 +1,13 @@
+{
+  "name": "Explicit Variant Guide",
+  "author": "Fixture Author",
+  "variant": "Bossing",
+  "skills": [
+    {
+      "id": "Metadata/Items/Gems/SkillGemSpark",
+      "support_skills": [
+        "Metadata/Items/Gems/SupportGemUnleash"
+      ]
+    }
+  ]
+}

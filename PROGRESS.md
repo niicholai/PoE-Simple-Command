@@ -619,3 +619,23 @@
   - Focused P05B tests -> 6 passed; P05B plus source regressions -> 27 passed.
   - Full `flutter test` without runtime env -> 147 passed, 10 skipped.
 - Fixes and reasons: No corrections required during implementation; guide candidates cannot be routed to comparison until P06 adds gear comparison.
+
+### P05B lead engineer review
+
+- Reviewed `6fcd3f8`. Formatting, Flutter analysis, all 157 tests with pinned PoB2 0.28.1, and the Windows release build passed. A temporary widget probe verified distinct malformed and unsupported-version errors and preservation of the active guide.
+- P05B needs corrections before sign-off. Make skill, support, and advisory guidance readable, avoid a contradictory missing-variant label, and correct the guide import banner. Add permanent widget coverage for malformed contents and unsupported versions. See the [P05B lead engineer review](docs/implementation/P05B-open-guide-recommendations.md#lead-engineer-review).
+
+### 2026-12-30 follow-up - P05B review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Render verified gem/support display names and readable Build Planner guidance text, fix missing-variant display when name carries variant context, use source-neutral guide busy copy, and add malformed/unsupported widget regressions.
+- Actual work:
+  - Added `app/lib/src/guide/guide_gem_names.dart` generated from pinned PoB2 0.28.1 `Data/Gems.lua` and `app/lib/src/guide/guide_markup.dart`; exported both from `app/lib/guide.dart`.
+  - Updated `app/lib/src/ui/psc_mvp_screen.dart` to display verified names with raw-ID fallback, render markup plain text, show explicit variant or suppress the missing duplicate row, and use `Importing source...`.
+  - Added explicit-variant/malformed/unsupported fixtures, pending-picker and error-path widget tests, and presentation helper tests.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P05B/presentation tests -> 18 passed.
+  - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
+- Fixes and reasons: Fixed all three review findings; source IDs and raw guidance remain in the normalized model while UI presentation is readable.

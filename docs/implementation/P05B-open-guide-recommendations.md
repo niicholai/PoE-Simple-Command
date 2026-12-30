@@ -32,4 +32,23 @@ Connect the source selector and file picker to the P05 guide parser, display nor
 
 - Guide recommendations are inspection-only; no working plan or save is created from a guide file.
 - Concrete gear candidates cannot yet be routed into comparison because gear comparison is added in P06.
-- Variant text is shown from an explicit `variant` field when present; provider files that embed variant context in `name` retain it in the displayed guide name.
+- Variant text is shown from an explicit `variant` field when present; provider files that embed variant context in `name` retain it in the displayed guide name and omit the missing-variant row.
+- Skill/support display names come from a lookup generated from the pinned PoB2 0.28.1 `Data/Gems.lua`; unknown IDs fall back to their raw metadata ID. Build Planner markup is rendered as plain readable text in the UI while raw guidance remains in the normalized model.
+
+## Lead engineer review
+
+Reviewed `6fcd3f8`. Formatting, Flutter analysis, all 157 tests with pinned PoB2 0.28.1, and the Windows release build passed. The provider fixtures open through the source selector in widget tests. A temporary widget probe also opened actual malformed JSON and an unsupported-version guide. Each displayed its own error and preserved the active guide. The probe used an injected file picker.
+
+1. **Make the recommendations readable.** Open `maxroll_endgame.build`. The first skill is titled `Metadata/Items/Gem/SkillGemPlayerDefault1HSword`, which the pinned PoB2 data identifies as Sword Slash. Supports are also shown as metadata paths. Passive and gear notes expose literal Build Planner markup, for example `<b>{<m>{Allocation Step #1}}`. Show verified display names when available, retain unknown IDs as a fallback, and render advice as readable text with either supported styling or a plain-text presentation. Keep the source IDs and raw guidance in the normalized model. Verify nested markup and a real skill and support with both provider fixtures. [Guide cards](../../app/lib/src/ui/psc_mvp_screen.dart)
+2. **Avoid contradicting variant information in the title.** The Maxroll endgame guide name ends with `Variant 1`, while the source panel immediately reports `Variant` as `Not supplied`. Show an explicit variant when present and avoid the missing-variant row when the guide name already carries the context. Cover the Maxroll fixture and an explicit variant field in widget tests. [Guide source panel](../../app/lib/src/ui/psc_mvp_screen.dart)
+3. **Identify the file type while opening a guide.** Select the guide source with a pending picker. The busy banner reports `Importing PoB2 file...`. Use guide-specific or source-neutral copy, and verify the guide path while the picker is pending. [Busy banner](../../app/lib/src/ui/psc_mvp_screen.dart)
+
+The checked-in widget test titled `invalid guide file preserves the active guide view` currently selects a nonexistent path and checks the read error. Add coverage for malformed contents and unsupported versions through that same route, so the two outcomes verified by the temporary probe stay covered.
+
+### 2026-12-30 follow-up - P05B review corrections
+
+- Added pinned-PoB2 gem display-name lookup and Build Planner markup renderer; skill/support cards use verified names with raw-ID fallback, and passive/gear/skill guidance renders readable plain text. Raw IDs and markup remain in the normalized model.
+- Source panel now shows an explicit variant when supplied and omits the missing-variant row when the guide name already carries variant context; added Maxroll fixture and explicit-variant widget coverage.
+- Changed the busy banner to source-neutral `Importing source...` and added pending-picker coverage verifying the guide path after completion.
+- Added malformed JSON and unsupported-version widget regressions preserving the active guide view, plus presentation-helper tests.
+- Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused P05B/presentation tests -> 18 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.

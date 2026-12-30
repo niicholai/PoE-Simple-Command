@@ -393,7 +393,7 @@ class _BusyBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final message = switch (phase) {
-      MvpWorkflowPhase.importing => 'Importing PoB2 file...',
+      MvpWorkflowPhase.importing => 'Importing source...',
       MvpWorkflowPhase.previewing => 'Calculating baseline and candidate...',
       MvpWorkflowPhase.idle => '',
     };
@@ -991,12 +991,15 @@ class _GuideSourcePanel extends StatelessWidget {
         _InfoRow(label: 'Source file', value: provenance.sourceName),
         if (state.guidePath != null)
           _InfoRow(label: 'Path', value: state.guidePath!),
-        _InfoRow(label: 'Variant', value: guide.variant ?? 'Not supplied'),
+        if (guide.variant != null || !_guideNameCarriesVariant(guide.name))
+          _InfoRow(label: 'Variant', value: guide.variant ?? 'Not supplied'),
         _InfoRow(label: 'Author', value: guide.author ?? 'Not supplied'),
         _InfoRow(label: 'Link', value: guide.link ?? 'Not supplied'),
         _InfoRow(
           label: 'Description',
-          value: guide.description ?? 'Not supplied',
+          value: guide.description == null
+              ? 'Not supplied'
+              : renderGuideMarkup(guide.description!),
         ),
         _InfoRow(
           label: 'Ascendancy',
@@ -1100,8 +1103,9 @@ class _GuideSkillCard extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 2),
                 child: Text(
-                  '• ${support.id} · ${_levelRangeLabel(support.levelRange)}'
-                  ' · Guidance: ${support.additionalText ?? 'Not supplied'}',
+                  '• ${guideGemDisplayName(support.id)} · '
+                  '${_levelRangeLabel(support.levelRange)} · '
+                  'Guidance: ${_guideGuidanceText(support.additionalText)}',
                 ),
               ),
           ],
@@ -1121,13 +1125,13 @@ class _GuideSkillCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            skill.id,
+            guideGemDisplayName(skill.id),
             style: const TextStyle(fontWeight: FontWeight.w700, color: pscInk),
           ),
           const SizedBox(height: 2),
           Text(
             '${_levelRangeLabel(skill.levelRange)} · '
-            'Guidance: ${skill.additionalText ?? 'Not supplied'}',
+            'Guidance: ${_guideGuidanceText(skill.additionalText)}',
             style: const TextStyle(fontSize: 12, color: pscSecondary),
           ),
           const SizedBox(height: 6),
@@ -1219,7 +1223,12 @@ class _GuideGearHintCard extends StatelessWidget {
             style: const TextStyle(fontSize: 12, color: pscSecondary),
           ),
           const SizedBox(height: 4),
-          Text(hint.additionalText ?? 'No advisory text supplied.'),
+          Text(
+            _guideGuidanceText(
+              hint.additionalText,
+              missing: 'No advisory text supplied.',
+            ),
+          ),
         ],
       ),
     );
@@ -1288,7 +1297,7 @@ class _GuidePassiveRow extends StatelessWidget {
           Text(passive.id, style: const TextStyle(fontWeight: FontWeight.w600)),
           Text(
             '${_levelRangeLabel(passive.levelRange)}$weaponSet · '
-            'Guidance: ${passive.additionalText ?? 'Not supplied'}',
+            'Guidance: ${_guideGuidanceText(passive.additionalText)}',
             style: const TextStyle(fontSize: 12, color: pscSecondary),
           ),
         ],
@@ -2259,6 +2268,22 @@ String? _supportName(List<SkillGemSnapshot> supports, GemId id) {
     }
   }
   return null;
+}
+
+String _guideGuidanceText(String? raw, {String missing = 'Not supplied'}) {
+  if (raw == null) {
+    return missing;
+  }
+  final rendered = renderGuideMarkup(raw);
+  return rendered.trim().isEmpty ? missing : rendered;
+}
+
+bool _guideNameCarriesVariant(String name) {
+  final normalized = name.toLowerCase();
+  return RegExp(r'\bvariant\s*\d+\b').hasMatch(normalized) ||
+      RegExp(
+        r'\b(?:act\s*\d+|basic setup|endgame setup|endgame|leveling|campaign|starter)\b',
+      ).hasMatch(normalized);
 }
 
 String _guideProviderLabel(GuideProvider provider) {

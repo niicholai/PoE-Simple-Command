@@ -10,3 +10,4 @@ These public `.build` files exercise the GGG Build Planner JSON format without p
 Fixtures keep their original public author/link metadata so parser tests can verify provider provenance detection.
 
 - `partial_guide.build`: synthetic partial guide fixture for explicit missing and empty section display states.
+- `explicit_variant_guide.build`, `malformed_guide.build`, `unsupported_version_guide.build`: synthetic fixtures for variant display and import error paths.
