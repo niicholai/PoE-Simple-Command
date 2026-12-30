@@ -2,7 +2,7 @@
 
 ## Decision
 
-Hold W08. Complete the W06 import correction and then the W07 preview correction as separate, owner-approved assignments in the same DeepSeek session. Reuse the existing pinned Windows setup for verification.
+W06 and W07 passed lead engineer review. W08 is ready for the owner's approval.
 
 Formatting, Flutter analysis, and all 36 tests passed with real PoB2 fixtures enabled. The real Essence Drain comparison reported 56.84375 to 29.425 hit DPS and 12 to 10 mana. The repeated baseline matched and both the imported reference and working input stayed intact. The regressions below appeared in separate probes.
 
@@ -25,3 +25,9 @@ For the W07 slice, reject a replacement aimed at a different group than the sele
 **Verify** Reject a cross-group edit before calling the engine. Use the reordered fixture to verify that the intended support can be replaced while the active gem and other supports stay intact. Verify distinct IDs for different candidate inputs made from the same revision. Rerun the pinned comparison, baseline isolation, warning tests, and the full suite. Record and push the correction, then alert the owner for lead engineer review before W08.
 
 In W08, label this fixture's reported damage metric **Hit DPS**, matching the PoB2 desktop display. The test establishes parity for that metric.
+
+## W07 follow-up review
+
+Reviewed implementation commit `6188424` on `main`. The preview rejects cross-group edits before an engine call, finds the targeted support even when it appears before the active gem, and derives distinct default revision IDs for distinct candidate XML. For W08, use those generated IDs for successive previews.
+
+Formatting and Flutter analysis passed. All 43 tests passed with the pinned and legacy PoB2 fixtures enabled. The real preview matched 56.84375 to 29.425 hit DPS and 12 to 10 mana on both original and reordered inputs. Repeating the baseline reproduced the original result, and both the working and imported inputs stayed intact.
