@@ -350,3 +350,19 @@
 
 - Reviewed `092ddbe`. The cross-plan correction passed. Formatting, Flutter analysis, all 79 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
 - Two additional probes reproduced an unevaluated valid candidate passing apply and a valid preview for a skill group other than the XML default failing apply. P01 remains in review until both are addressed. See the [P01 follow-up review](docs/implementation/P01-apply-undo.md#follow-up-review-of-092ddbe).
+
+### 2026-12-30 follow-up - P01 second review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Require shared apply to consume a preview created by the successful calculator evaluation path rather than caller-supplied candidate/request fields, and validate the planner-selected skill group directly in parsed candidate input instead of relying on the importer's default XML group selection. Add regressions for a valid substituted candidate with a matching request and for applying/undoing a preview on a non-default group, while keeping existing apply/undo and cross-plan checks.
+- Actual work:
+  - `app/lib/src/planner/support_replacement_preview.dart`: added verified-review state. Only the private `_reviewed` constructor used by `PlannerPreviewService` after reply validation sets `isVerifiedReview` true; an arbitrary public preview instance is unverified.
+  - `app/lib/src/planner/planner_commands.dart`: `PlannerCommand` now consumes a `SupportReplacementPreview` review plus the caller-provided label, exposing candidate, both requests, and plan token from the review. Apply rejects unverified reviews with `PlannerCommandValidationException` before history insertion; candidate validation locates the planner-selected group in the parsed candidate snapshot/input and checks its index, active skill, and supports instead of comparing to the importer's default `mainSocketGroup`.
+  - `app/test/planner/planner_apply_undo_test.dart`: replaced the direct-command substitution probe with a regression that builds a valid level-80 substituted candidate, reimports a consistent snapshot, constructs a matching calculator request, and confirms the unverified review is rejected with working revision, reference, and history preserved. Added a regression previewing, applying, and undoing a support replacement for selected group 1 while the XML default group is 3. Retained existing cross-plan, scenario-stale, two-edit reverse-order undo, workflow, and first-screen tests.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P01 tests -> 9 passed.
+  - Full `flutter test` without runtime env -> 70 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 80 passed.
+  - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
+- Fixes and reasons: Fixed both second-review findings: reviews are now only usable after preview creation validates calculator replies, and candidate state validation checks the active planner-selected group directly in parsed XML. Existing first-screen apply/undo and two-edit reverse-order undo flows remain intact.

@@ -170,7 +170,23 @@ final class SupportReplacementPreview {
     required Map<MetricKey, MetricDelta> metrics,
     required List<PreviewWarning> warnings,
   }) : metrics = Map<MetricKey, MetricDelta>.unmodifiable(metrics),
-       warnings = List<PreviewWarning>.unmodifiable(warnings);
+       warnings = List<PreviewWarning>.unmodifiable(warnings),
+       _verifiedByCalculator = false;
+
+  SupportReplacementPreview._reviewed({
+    required this.edit,
+    required this.targetRevisionId,
+    required this.candidateRevision,
+    required this.baselineRequest,
+    required this.candidateRequest,
+    required this.planInstanceToken,
+    required this.baselineReply,
+    required this.candidateReply,
+    required Map<MetricKey, MetricDelta> metrics,
+    required List<PreviewWarning> warnings,
+  }) : metrics = Map<MetricKey, MetricDelta>.unmodifiable(metrics),
+       warnings = List<PreviewWarning>.unmodifiable(warnings),
+       _verifiedByCalculator = true;
 
   final ReplaceSupportEdit edit;
   final RevisionId targetRevisionId;
@@ -182,6 +198,9 @@ final class SupportReplacementPreview {
   final CalculatorReply candidateReply;
   final Map<MetricKey, MetricDelta> metrics;
   final List<PreviewWarning> warnings;
+  final bool _verifiedByCalculator;
+
+  bool get isVerifiedReview => _verifiedByCalculator;
 
   double? deltaFor(MetricKey metric) => metrics[metric]?.delta;
 }
@@ -366,7 +385,7 @@ final class PlannerPreviewService {
       }
     }
 
-    return SupportReplacementPreview(
+    return SupportReplacementPreview._reviewed(
       edit: edit,
       targetRevisionId: target.id,
       candidateRevision: candidateRevision,

@@ -269,100 +269,194 @@ void main() {
       expect(changedWorkspace.state.reference.revision.input.xml, referenceXml);
     });
 
-    test('rejects a substituted candidate with the same ID and preserves state and history', () async {
-      final engine = _StubEngine();
-      final initialState = _fixtureState();
-      final referenceXml = initialState.reference.revision.input.xml;
-      final selectedGroupId = initialState.selectedSkillGroupId;
-      final previewService = PlannerPreviewService(engine: engine);
-      final firstPreview = await previewService.previewSupportReplacement(
-        state: initialState,
-        edit: ReplaceSupportEdit(
-          skillGroupId: selectedGroupId,
-          replacedSupportId: _persistenceId,
-          replacement: _template(
-            initialState,
-            'Metadata/Items/Gems/SupportGemScattershot',
+    test(
+      'rejects a valid substituted candidate paired with a matching request',
+      () async {
+        final engine = _StubEngine();
+        final initialState = _fixtureState();
+        final referenceXml = initialState.reference.revision.input.xml;
+        final selectedGroupId = initialState.selectedSkillGroupId;
+        final previewService = PlannerPreviewService(engine: engine);
+        final firstPreview = await previewService.previewSupportReplacement(
+          state: initialState,
+          edit: ReplaceSupportEdit(
+            skillGroupId: selectedGroupId,
+            replacedSupportId: _persistenceId,
+            replacement: _template(
+              initialState,
+              'Metadata/Items/Gems/SupportGemScattershot',
+            ),
           ),
-        ),
-        candidateRevisionId: RevisionId('candidate-first'),
-        requestIdPrefix: 'p01-sub-first',
-      );
-      final afterFirst = PlannerWorkspace(state: initialState).applyCommand(
-        PlannerCommand.fromSupportReplacementPreview(
-          preview: firstPreview,
-          label: 'Replace Prolonged Duration I with Multishot I',
-        ),
-      );
-      final workingBefore = afterFirst.state.working;
-      final historyBefore = afterFirst.history;
-      final secondPreview = await previewService.previewSupportReplacement(
-        state: afterFirst.state,
-        edit: ReplaceSupportEdit(
-          skillGroupId: selectedGroupId,
-          replacedSupportId: _swiftId,
-          replacement: _template(
-            initialState,
-            'Metadata/Items/Gems/SupportGemMagnifiedEffect',
+          candidateRevisionId: RevisionId('candidate-first'),
+          requestIdPrefix: 'p01-sub-first',
+        );
+        final afterFirst = PlannerWorkspace(state: initialState).applyCommand(
+          PlannerCommand.fromSupportReplacementPreview(
+            preview: firstPreview,
+            label: 'Replace Prolonged Duration I with Multishot I',
           ),
-        ),
-        candidateRevisionId: RevisionId('candidate-second'),
-        requestIdPrefix: 'p01-sub-second',
-      );
-      final substitutedCandidate = afterFirst.state.working.createCandidate(
-        id: secondPreview.candidateRevision.id,
-        input: BuildInput(
-          format: BuildInputFormat.pob2Xml,
-          xml: '<PathOfBuilding2><Build',
-        ),
-        snapshot: CharacterSnapshot(),
-      );
+        );
+        final workingBefore = afterFirst.state.working;
+        final historyBefore = afterFirst.history;
+        final secondPreview = await previewService.previewSupportReplacement(
+          state: afterFirst.state,
+          edit: ReplaceSupportEdit(
+            skillGroupId: selectedGroupId,
+            replacedSupportId: _swiftId,
+            replacement: _template(
+              initialState,
+              'Metadata/Items/Gems/SupportGemMagnifiedEffect',
+            ),
+          ),
+          candidateRevisionId: RevisionId('candidate-second'),
+          requestIdPrefix: 'p01-sub-second',
+        );
+        expect(secondPreview.isVerifiedReview, isTrue);
+        final substitutedXml = secondPreview.candidateRevision.input.xml
+            .replaceFirst('level="20"', 'level="80"');
+        expect(
+          substitutedXml,
+          isNot(secondPreview.candidateRevision.input.xml),
+        );
+        final reimported = const Pob2XmlImporter().importXml(
+          substitutedXml,
+          sourceName: 'substituted.xml',
+        );
+        final substitutedCandidate = afterFirst.state.working.createCandidate(
+          id: secondPreview.candidateRevision.id,
+          input: BuildInput(
+            format: BuildInputFormat.pob2Xml,
+            xml: substitutedXml,
+          ),
+          snapshot: reimported.snapshot,
+        );
+        final matchingCandidateRequest = afterFirst.state.requestForRevision(
+          revision: substitutedCandidate,
+          requestId: secondPreview.candidateRequest.requestId,
+        );
+        final substitutedPreview = SupportReplacementPreview(
+          edit: secondPreview.edit,
+          targetRevisionId: secondPreview.targetRevisionId,
+          candidateRevision: substitutedCandidate,
+          baselineRequest: secondPreview.baselineRequest,
+          candidateRequest: matchingCandidateRequest,
+          planInstanceToken: secondPreview.planInstanceToken,
+          baselineReply: secondPreview.baselineReply,
+          candidateReply: secondPreview.candidateReply,
+          metrics: secondPreview.metrics,
+          warnings: secondPreview.warnings,
+        );
+        expect(substitutedPreview.isVerifiedReview, isFalse);
 
-      final substitutedCommand = PlannerCommand(
-        label: 'Substituted candidate',
-        targetRevisionId: secondPreview.targetRevisionId,
-        candidateRevision: substitutedCandidate,
-        reviewedRequest: secondPreview.baselineRequest,
-        reviewedCandidateRequest: secondPreview.candidateRequest,
-        planInstanceToken: secondPreview.planInstanceToken,
-      );
-      expect(
-        () => afterFirst.applyCommand(substitutedCommand),
-        throwsA(isA<StalePlannerCommandException>()),
-      );
-      expect(afterFirst.state.working.id, workingBefore.id);
-      expect(afterFirst.state.working.input.xml, workingBefore.input.xml);
-      expect(afterFirst.state.reference.revision.input.xml, referenceXml);
-      expect(afterFirst.history.length, historyBefore.length);
-      expect(afterFirst.history.nextUndo?.label, historyBefore.nextUndo?.label);
+        expect(
+          () => afterFirst.applyCommand(
+            PlannerCommand(
+              review: substitutedPreview,
+              label: 'Substituted level-80 candidate',
+            ),
+          ),
+          throwsA(isA<PlannerCommandValidationException>()),
+        );
+        expect(afterFirst.state.working.id, workingBefore.id);
+        expect(afterFirst.state.working.input.xml, workingBefore.input.xml);
+        expect(afterFirst.state.reference.revision.input.xml, referenceXml);
+        expect(afterFirst.history.length, historyBefore.length);
+        expect(
+          afterFirst.history.nextUndo?.label,
+          historyBefore.nextUndo?.label,
+        );
+      },
+    );
 
-      final forgedCandidateRequest = CalculatorRequest(
-        requestId: 'forged-candidate',
-        buildRevision: substitutedCandidate.id.value,
-        input: substitutedCandidate.input,
-        skillGroup: secondPreview.candidateRequest.skillGroup,
-        scenario: secondPreview.candidateRequest.scenario,
-        engine: secondPreview.candidateRequest.engine,
-        gameData: secondPreview.candidateRequest.gameData,
-      );
-      final forgedCommand = PlannerCommand(
-        label: 'Forged malformed candidate',
-        targetRevisionId: secondPreview.targetRevisionId,
-        candidateRevision: substitutedCandidate,
-        reviewedRequest: secondPreview.baselineRequest,
-        reviewedCandidateRequest: forgedCandidateRequest,
-        planInstanceToken: secondPreview.planInstanceToken,
-      );
-      expect(
-        () => afterFirst.applyCommand(forgedCommand),
-        throwsA(isA<PlannerCommandValidationException>()),
-      );
-      expect(afterFirst.state.working.id, workingBefore.id);
-      expect(afterFirst.state.working.input.xml, workingBefore.input.xml);
-      expect(afterFirst.state.reference.revision.input.xml, referenceXml);
-      expect(afterFirst.history.length, historyBefore.length);
-      expect(afterFirst.history.nextUndo?.label, historyBefore.nextUndo?.label);
-    });
+    test(
+      'applies and undoes a preview for a planner-selected non-default group',
+      () async {
+        final engine = _StubEngine();
+        final imported = const Pob2XmlImporter().importFile(
+          _fixturePath,
+          importedAt: DateTime.utc(2026, 12, 30, 16),
+        );
+        expect(imported.selectedSkillGroupId, SkillGroupId('skill-group-3'));
+        final groupOne = imported.snapshot.skillGroups.firstWhere(
+          (group) => group.index == 1,
+        );
+        expect(groupOne.id, SkillGroupId('skill-group-1'));
+        final state = PlannerState.fromReference(
+          reference: imported.reference,
+          workingId: RevisionId('working-1'),
+          selectedSkillGroupId: groupOne.id,
+          scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+          engine: EngineVersion('0.28.1'),
+          gameData: GameDataVersion('1_0'),
+        );
+        final referenceXml = state.reference.revision.input.xml;
+        final originalXml = state.working.input.xml;
+        expect(originalXml, contains('mainSocketGroup="3"'));
+        expect(
+          state.selectedSkillGroupId,
+          isNot(imported.selectedSkillGroupId),
+        );
+
+        final preview = await PlannerPreviewService(engine: engine)
+            .previewSupportReplacement(
+              state: state,
+              edit: ReplaceSupportEdit(
+                skillGroupId: groupOne.id,
+                replacedSupportId: GemId(
+                  'Metadata/Items/Gems/SupportGemScattershot',
+                ),
+                replacement: _template(
+                  state,
+                  'Metadata/Items/Gems/SupportGemPersistence',
+                ),
+              ),
+              candidateRevisionId: RevisionId('candidate-group-1'),
+              requestIdPrefix: 'p01-group-1',
+            );
+        expect(preview.baselineRequest.skillGroup.index, 1);
+        expect(preview.candidateRequest.skillGroup.index, 1);
+        expect(
+          preview.candidateRevision.input.xml,
+          contains('mainSocketGroup="3"'),
+        );
+
+        final applied = PlannerWorkspace(state: state).applyCommand(
+          PlannerCommand.fromSupportReplacementPreview(
+            preview: preview,
+            label: 'Replace Multishot I with Prolonged Duration I',
+          ),
+        );
+        expect(applied.state.working.id, RevisionId('candidate-group-1'));
+        expect(
+          applied.state.working.input.xml,
+          contains('mainSocketGroup="3"'),
+        );
+        final appliedGroup = applied.state.working.snapshot.findSkillGroup(
+          groupOne.id,
+        )!;
+        expect(appliedGroup.index, 1);
+        expect(appliedGroup.activeSkill.displayName, 'Chaos Bolt');
+        expect(appliedGroup.supports.map((gem) => gem.displayName).toList(), [
+          'Prolonged Duration I',
+          'Magnified Area I',
+        ]);
+        expect(applied.history.length, 1);
+        expect(applied.state.reference.revision.input.xml, referenceXml);
+
+        final undone = applied.undo();
+        expect(undone.state.working.id, RevisionId('working-1'));
+        expect(undone.state.working.input.xml, originalXml);
+        expect(undone.history.isEmpty, isTrue);
+        expect(undone.state.reference.revision.input.xml, referenceXml);
+        final undoneGroup = undone.state.working.snapshot.findSkillGroup(
+          groupOne.id,
+        )!;
+        expect(undoneGroup.supports.map((gem) => gem.displayName).toList(), [
+          'Multishot I',
+          'Magnified Area I',
+        ]);
+      },
+    );
 
     test('rejects a review from another plan instance with identical XML and revision IDs', () async {
       final engine = _StubEngine();

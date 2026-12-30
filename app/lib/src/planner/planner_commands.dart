@@ -26,27 +26,10 @@ final class PlannerUndoException extends PlannerEditException {
 }
 
 final class PlannerCommand {
-  PlannerCommand({
-    required this.label,
-    required this.targetRevisionId,
-    required this.candidateRevision,
-    required this.reviewedRequest,
-    this.reviewedCandidateRequest,
-    this.planInstanceToken,
-  }) {
+  PlannerCommand({required this.review, required this.label}) {
     if (label.trim().isEmpty) {
       throw const PlannerCommandValidationException(
         'Command label must not be empty.',
-      );
-    }
-    if (reviewedRequest.buildRevision != targetRevisionId.value) {
-      throw const PlannerCommandValidationException(
-        'Reviewed request buildRevision must match the target revision.',
-      );
-    }
-    if (candidateRevision.parentId != targetRevisionId) {
-      throw const PlannerCommandValidationException(
-        'Candidate revision must derive from the reviewed target revision.',
       );
     }
   }
@@ -55,22 +38,18 @@ final class PlannerCommand {
     required SupportReplacementPreview preview,
     required String label,
   }) {
-    return PlannerCommand(
-      label: label,
-      targetRevisionId: preview.targetRevisionId,
-      candidateRevision: preview.candidateRevision,
-      reviewedRequest: preview.baselineRequest,
-      reviewedCandidateRequest: preview.candidateRequest,
-      planInstanceToken: preview.planInstanceToken,
-    );
+    return PlannerCommand(review: preview, label: label);
   }
 
+  final SupportReplacementPreview review;
   final String label;
-  final RevisionId targetRevisionId;
-  final PlannerRevision candidateRevision;
-  final CalculatorRequest reviewedRequest;
-  final CalculatorRequest? reviewedCandidateRequest;
-  final Object? planInstanceToken;
+
+  RevisionId get targetRevisionId => review.targetRevisionId;
+  PlannerRevision get candidateRevision => review.candidateRevision;
+  CalculatorRequest get reviewedRequest => review.baselineRequest;
+  CalculatorRequest get reviewedCandidateRequest => review.candidateRequest;
+  Object get planInstanceToken => review.planInstanceToken;
+  bool get isVerifiedReview => review.isVerifiedReview;
 }
 
 final class PlannerHistoryEntry {
@@ -165,8 +144,25 @@ final class PlannerWorkspace {
   }
 
   void _validateCommand(PlannerCommand command) {
+    if (!command.isVerifiedReview) {
+      throw const PlannerCommandValidationException(
+        'The review was not produced by a successful calculator evaluation. '
+        'Preview again before applying.',
+      );
+    }
+    if (command.reviewedRequest.buildRevision !=
+        command.targetRevisionId.value) {
+      throw const PlannerCommandValidationException(
+        'Reviewed request buildRevision must match the target revision.',
+      );
+    }
+    if (command.candidateRevision.parentId != command.targetRevisionId) {
+      throw const PlannerCommandValidationException(
+        'Candidate revision must derive from the reviewed target revision.',
+      );
+    }
     final planToken = command.planInstanceToken;
-    if (planToken == null || !identical(planToken, state.instanceToken)) {
+    if (!identical(planToken, state.instanceToken)) {
       throw const StalePlannerCommandException(
         'The reviewed plan is no longer the active plan instance. Re-preview '
         'before applying.',
@@ -241,12 +237,6 @@ final class PlannerWorkspace {
   ) {
     final candidate = command.candidateRevision;
     final candidateRequest = command.reviewedCandidateRequest;
-    if (candidateRequest == null) {
-      throw const StalePlannerCommandException(
-        'This command is not bound to a reviewed candidate calculation. '
-        'Re-preview before applying.',
-      );
-    }
     if (candidateRequest.buildRevision != candidate.id.value) {
       throw const StalePlannerCommandException(
         'The reviewed candidate request targets a different revision.',
@@ -311,12 +301,6 @@ final class PlannerWorkspace {
       throw PlannerCommandValidationException(
         'Candidate revision input XML is invalid: ${error.message}',
         cause: error,
-      );
-    }
-    if (imported.selectedSkillGroupId != state.selectedSkillGroupId) {
-      throw const PlannerCommandValidationException(
-        'Candidate input XML selected skill group does not match the active '
-        'plan skill group.',
       );
     }
     final importedGroup = imported.snapshot.findSkillGroup(
