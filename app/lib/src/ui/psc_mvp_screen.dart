@@ -126,6 +126,8 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
                 else ...<Widget>[
                   _SourcePanel(state: state),
                   const SizedBox(height: 16),
+                  _CharacterInspectionPanel(state: state, workflow: _workflow),
+                  const SizedBox(height: 16),
                   _EditHistoryPanel(state: state, workflow: _workflow),
                   const SizedBox(height: 16),
                   _ReplacementPanel(state: state, workflow: _workflow),
@@ -771,6 +773,375 @@ class _SourcePanel extends StatelessWidget {
       ],
     );
   }
+}
+
+class _CharacterInspectionPanel extends StatefulWidget {
+  const _CharacterInspectionPanel({
+    required this.state,
+    required this.workflow,
+  });
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+
+  @override
+  State<_CharacterInspectionPanel> createState() =>
+      _CharacterInspectionPanelState();
+}
+
+class _CharacterInspectionPanelState extends State<_CharacterInspectionPanel> {
+  bool _showWorking = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = widget.state.plan!;
+    final snapshot = _showWorking
+        ? plan.working.snapshot
+        : plan.reference.revision.snapshot;
+    final coverage = plan.reference.sourceCoverage;
+    return _Panel(
+      key: const Key('character-inspection-panel'),
+      title: 'Character gear and skill groups',
+      children: <Widget>[
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            ChoiceChip(
+              key: const Key('snapshot-view-working'),
+              label: const Text('Working plan'),
+              selected: _showWorking,
+              onSelected: (_) {
+                setState(() {
+                  _showWorking = true;
+                });
+              },
+            ),
+            ChoiceChip(
+              key: const Key('snapshot-view-imported'),
+              label: const Text('Imported reference'),
+              selected: !_showWorking,
+              onSelected: (_) {
+                setState(() {
+                  _showWorking = false;
+                });
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          _showWorking ? 'View: Working plan' : 'View: Imported reference',
+          key: const Key('snapshot-view-label'),
+          style: const TextStyle(fontWeight: FontWeight.w600, color: pscInk),
+        ),
+        const SizedBox(height: 12),
+        _GearInspectionSection(
+          snapshot: snapshot,
+          coverage: coverage.statusOf(SourceSection.gear),
+        ),
+        const Divider(color: pscMuted),
+        _SkillGroupInspectionSection(
+          snapshot: snapshot,
+          coverage: coverage.statusOf(SourceSection.skills),
+          selectedGroupId: plan.selectedSkillGroupId,
+          onSelectGroup: widget.workflow.selectSkillGroup,
+        ),
+      ],
+    );
+  }
+}
+
+class _GearInspectionSection extends StatelessWidget {
+  const _GearInspectionSection({
+    required this.snapshot,
+    required this.coverage,
+  });
+
+  final CharacterSnapshot snapshot;
+  final CoverageStatus coverage;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body;
+    if (coverage == CoverageStatus.unavailable) {
+      body = const Text(
+        'Gear section unavailable in this source.',
+        key: Key('gear-unavailable'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else if (snapshot.slots.isEmpty) {
+      body = const Text(
+        'No equipped slots were imported.',
+        key: Key('gear-empty'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else {
+      body = Column(
+        children: <Widget>[
+          for (final slot in snapshot.slots) _GearSlotTile(slot: slot),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'Equipped slots',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Gear data: ${_coverageLabel(coverage)}',
+          style: const TextStyle(fontSize: 12, color: pscSecondary),
+        ),
+        const SizedBox(height: 8),
+        body,
+      ],
+    );
+  }
+}
+
+class _GearSlotTile extends StatelessWidget {
+  const _GearSlotTile({required this.slot});
+
+  final EquipmentSlot slot;
+
+  @override
+  Widget build(BuildContext context) {
+    final key = ValueKey<String>('gear-slot-${slot.id.value}');
+    if (slot.itemId == null) {
+      return Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                slot.displayLabel,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            const Text('Empty slot', style: TextStyle(color: pscSecondary)),
+          ],
+        ),
+      );
+    }
+    if (slot.itemName == null || slot.itemText == null) {
+      return Container(
+        key: key,
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                slot.displayLabel,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text(
+                'Item details unavailable (item id ${slot.itemId})',
+                style: const TextStyle(color: pscSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: pscBackground.withValues(alpha: 0.45),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+          side: const BorderSide(color: pscMuted),
+        ),
+        child: ExpansionTile(
+          key: key,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          title: Text(
+            '${slot.displayLabel}: ${slot.itemName}',
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            'Item ID ${slot.itemId}',
+            style: const TextStyle(fontSize: 12, color: pscSecondary),
+          ),
+          children: <Widget>[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                slot.itemText!,
+                key: ValueKey<String>('gear-item-text-${slot.id.value}'),
+                style: const TextStyle(height: 1.35),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SkillGroupInspectionSection extends StatelessWidget {
+  const _SkillGroupInspectionSection({
+    required this.snapshot,
+    required this.coverage,
+    required this.selectedGroupId,
+    required this.onSelectGroup,
+  });
+
+  final CharacterSnapshot snapshot;
+  final CoverageStatus coverage;
+  final SkillGroupId selectedGroupId;
+  final ValueChanged<String> onSelectGroup;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget body;
+    if (coverage == CoverageStatus.unavailable) {
+      body = const Text(
+        'Skills section unavailable in this source.',
+        key: Key('skills-unavailable'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else if (snapshot.skillGroups.isEmpty) {
+      body = const Text(
+        'No active skill groups were imported.',
+        key: Key('skills-empty'),
+        style: TextStyle(color: pscSecondary),
+      );
+    } else {
+      body = Column(
+        children: <Widget>[
+          for (final group in snapshot.skillGroups)
+            _SkillGroupCard(
+              group: group,
+              selected: group.id == selectedGroupId,
+              onSelect: () {
+                onSelectGroup(group.id.value);
+              },
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          'Active skill groups',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Skills data: ${_coverageLabel(coverage)}',
+          style: const TextStyle(fontSize: 12, color: pscSecondary),
+        ),
+        const SizedBox(height: 8),
+        body,
+      ],
+    );
+  }
+}
+
+class _SkillGroupCard extends StatelessWidget {
+  const _SkillGroupCard({
+    required this.group,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final SkillGroupSnapshot group;
+  final bool selected;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = group.activeSkill;
+    final supports = group.supports.isEmpty
+        ? 'Supports: none'
+        : 'Supports: ${group.supports.map(_gemSummary).join(', ')}';
+    return Container(
+      key: ValueKey<String>('skill-group-row-${group.index}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: pscBackground.withValues(alpha: selected ? 0.55 : 0.35),
+        border: Border.all(
+          color: selected ? pscPrimary : pscMuted,
+          width: selected ? 2 : 1,
+        ),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      'Skill group ${group.index}: ${active.displayName}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: pscPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Label: ${group.displayLabel}  •  ${_gemSummary(active)}'
+                      '${group.enabled ? '' : '  •  Disabled'}',
+                      style: const TextStyle(fontSize: 12, color: pscSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              OutlinedButton(
+                key: ValueKey<String>('select-skill-group-${group.index}'),
+                onPressed: selected ? null : onSelect,
+                child: Text(
+                  selected ? 'Selected for comparisons' : 'Use for comparisons',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            supports,
+            key: ValueKey<String>('skill-group-supports-${group.index}'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _gemSummary(SkillGemSnapshot gem) {
+  final parts = <String>[];
+  if (gem.level != null) {
+    parts.add('level ${gem.level}');
+  }
+  if (gem.quality != null) {
+    parts.add('quality ${gem.quality}');
+  }
+  if (!gem.enabled) {
+    parts.add('disabled');
+  }
+  return parts.isEmpty
+      ? gem.displayName
+      : '${gem.displayName} (${parts.join(', ')})';
 }
 
 class _EditHistoryPanel extends StatelessWidget {

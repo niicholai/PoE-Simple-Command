@@ -593,11 +593,16 @@ final class MvpWorkflow {
   }
 
   void _applyImportedPlan(Pob2ImportResult imported, {String? selectedPath}) {
-    final selectedSkillGroupId = imported.selectedSkillGroupId;
-    if (selectedSkillGroupId == null) {
-      throw const Pob2ImportException(
-        'No verified selected skill group was found in this PoB2 file.',
-      );
+    var selectedSkillGroupId = imported.selectedSkillGroupId;
+    if (selectedSkillGroupId == null ||
+        imported.snapshot.findSkillGroup(selectedSkillGroupId) == null) {
+      final groups = imported.snapshot.skillGroups;
+      if (groups.isEmpty) {
+        throw const Pob2ImportException(
+          'No usable selected skill group was found in this PoB2 file.',
+        );
+      }
+      selectedSkillGroupId = groups.first.id;
     }
     final plan = PlannerState.fromReference(
       reference: imported.reference,
@@ -630,6 +635,49 @@ final class MvpWorkflow {
         message: message,
       ),
     );
+  }
+
+  void selectSkillGroup(String groupId) {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    if (plan == null) {
+      return;
+    }
+    final SkillGroupId id;
+    try {
+      id = SkillGroupId(groupId);
+    } on PlannerModelException {
+      return;
+    }
+    if (plan.selectedSkillGroupId == id) {
+      return;
+    }
+    if (plan.working.snapshot.findSkillGroup(id) == null) {
+      return;
+    }
+    final updatedPlan = PlannerState(
+      reference: plan.reference,
+      working: plan.working,
+      selectedSkillGroupId: id,
+      scenario: plan.scenario,
+      engine: plan.engine,
+      gameData: plan.gameData,
+      instanceToken: plan.instanceToken,
+    );
+    final choices = _buildChoices(updatedPlan);
+    _state = state.copyWith(
+      plan: updatedPlan,
+      targetChoices: choices.targets,
+      selectedTargetSupportId: choices.selectedTargetId,
+      replacementChoices: choices.replacements,
+      selectedReplacementGemId: choices.selectedReplacementGemId,
+      preview: null,
+      error: null,
+    );
+    _notify();
   }
 
   void selectTargetSupport(String supportId) {

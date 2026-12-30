@@ -499,3 +499,19 @@
 - P03 passed review on `4d55a97`. The duplicate-trailer, truncated-stream, and invalid-retry regressions passed. A real PoB2 0.28.1 rerun confirmed the matching baseline from both the W02 XML and its share code.
 - Formatting, Flutter analysis, all 18 focused tests, all 121 tests with the pinned runtime enabled, and the Windows release build passed.
 - [P04](docs/implementation/02-planner.md#p04-show-character-gear-and-skill-groups) is ready for the owner's approval. See the [P03 sign-off](docs/implementation/P03-share-code-import.md#lead-engineer-sign-off).
+
+## P04 - Show character gear and skill groups
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Display imported and working gear slots, item stats, active skill groups, and their supports; distinguish empty slots from unavailable data; let the player select the comparison skill group and verify the selected group reaches W07 preview requests.
+- Actual work:
+  - `app/lib/src/planner/mvp_workflow.dart`: added `selectSkillGroup` to update the plan selection, rebuild support choices for that group, and clear stale previews; partial imports with an unavailable requested group now fall back to the first imported group.
+  - `app/lib/src/ui/psc_mvp_screen.dart`: added the `Character gear and skill groups` panel with Working plan/Imported reference views, coverage labels, expandable item stats, empty/unavailable slot distinctions, active skill group cards with supports, and per-group comparison selection.
+  - `app/README.md` updated; added `docs/implementation/P04-character-gear-skill-groups.md`.
+  - Added tests `app/test/planner/mvp_skill_group_selection_test.dart` and `app/test/mvp_character_inspection_screen_test.dart`.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P04 tests -> 5 passed.
+  - Full `flutter test` without runtime env -> 116 passed, 10 skipped.
+- Fixes and reasons: Wrapped expandable item tiles in their own Material to avoid hidden ListTile ink assertion; partial fixture fallback lets partial data be inspected while preserving partial coverage.
