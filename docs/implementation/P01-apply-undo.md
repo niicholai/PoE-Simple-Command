@@ -54,6 +54,13 @@ P01 commit `f9bf552` needs two corrections before P02. Formatting, Flutter analy
 
 Keep the existing first-screen apply/undo flow and two-edit reverse-order undo checks. Rerun the focused regressions and full pinned-runtime suite before returning P01 for review.
 
+### Follow-up review of `092ddbe`
+
+The plan-instance correction passes. Both original regression tests pass, as do formatting, analysis, all 79 tests with the pinned PoB2 fixtures enabled, and the Windows release build. P01 still needs the following corrections before P02.
+
+1. **Require a preview produced by successful calculator evaluation.** The [command constructor](../../app/lib/src/planner/planner_commands.dart) accepts a caller-supplied candidate and request. I previewed the level-20 support swap, changed the candidate XML to level 80, reimported it for a consistent snapshot, and constructed a matching calculator request with the real preview's request ID. Apply committed the level-80 candidate without an evaluation of those inputs. Make the shared command consume a review created by the preview path after validating the calculator replies. The caller should be able to provide a label, while the review carries the candidate, context, and originating plan. Add a regression for a valid substituted candidate paired with a matching request.
+2. **Validate the planner-selected group against the XML.** Given a build with XML main group 3, I set the planner selection to group 1 and ran a support preview for group 1. The calculator requests and candidate snapshot used group 1. [Apply](../../app/lib/src/planner/planner_commands.dart) rejected it solely because the reimport defaulted to group 3. Validate the planner-selected group directly in the parsed candidate. Add a regression that applies and undoes a preview for an existing group other than the XML default.
+
 ### 2026-12-30 follow-up. P01 review corrections
 
 - `SupportReplacementPreview` now retains both `baselineRequest` and `candidateRequest` plus the originating `planInstanceToken` from `PlannerState`. `PlannerCommand.fromSupportReplacementPreview` binds all of them into the command.

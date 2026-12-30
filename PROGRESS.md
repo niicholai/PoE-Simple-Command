@@ -345,3 +345,8 @@
   - Full `flutter test` without runtime env -> 69 passed, 10 skipped. Full `flutter test` with pinned runtime env vars -> 79 passed.
   - `flutter build windows` -> `Built build\windows\x64\runner\Release\psc.exe`.
 - Fixes and reasons: Fixed both lead-engineer findings: applied edits are now bound to the evaluated candidate and the originating plan instance, and candidate state is validated before history insertion. Rejection paths leave the working revision, reference, and history unchanged.
+
+### 2026-12-30 follow-up. P01 correction review
+
+- Reviewed `092ddbe`. The cross-plan correction passed. Formatting, Flutter analysis, all 79 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
+- Two additional probes reproduced an unevaluated valid candidate passing apply and a valid preview for a skill group other than the XML default failing apply. P01 remains in review until both are addressed. See the [P01 follow-up review](docs/implementation/P01-apply-undo.md#follow-up-review-of-092ddbe).
