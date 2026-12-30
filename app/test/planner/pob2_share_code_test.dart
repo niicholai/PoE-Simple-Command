@@ -73,6 +73,34 @@ void main() {
       );
     });
 
+    test('rejects zlib and gzip streams with duplicated trailers', () {
+      const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
+      final zlibBytes = zlib.encode(utf8.encode(xml));
+      final gzipBytes = gzip.encode(utf8.encode(xml));
+      final duplicatedZlib = base64Url
+          .encode(<int>[
+            ...zlibBytes,
+            ...zlibBytes.sublist(zlibBytes.length - 4),
+          ])
+          .replaceAll('=', '');
+      final duplicatedGzip = base64Url
+          .encode(<int>[
+            ...gzipBytes,
+            ...gzipBytes.sublist(gzipBytes.length - 8),
+          ])
+          .replaceAll('=', '');
+      const decoder = Pob2ShareCodeDecoder();
+
+      expect(
+        () => decoder.decodeXml(duplicatedZlib),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+      expect(
+        () => decoder.decodeXml(duplicatedGzip),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+    });
+
     test('rejects empty, link, and malformed input', () {
       const decoder = Pob2ShareCodeDecoder();
 

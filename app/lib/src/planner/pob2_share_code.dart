@@ -170,13 +170,37 @@ final class Pob2ShareCodeDecoder {
     if ((flg & 0x20) != 0) {
       return false;
     }
-    final length = compressed.length;
-    final expected =
-        (compressed[length - 4] << 24) |
-        (compressed[length - 3] << 16) |
-        (compressed[length - 2] << 8) |
-        compressed[length - 1];
-    return expected == _adler32(decoded);
+    final expectedAdler = _adler32(decoded);
+    var candidates = 0;
+    for (var end = 6; end <= compressed.length; end += 1) {
+      final offset = end - 4;
+      final trailer =
+          (compressed[offset] << 24) |
+          (compressed[offset + 1] << 16) |
+          (compressed[offset + 2] << 8) |
+          compressed[offset + 3];
+      if (trailer != expectedAdler) {
+        continue;
+      }
+      candidates += 1;
+      if (candidates > 64) {
+        return false;
+      }
+      final List<int> candidateDecoded;
+      try {
+        candidateDecoded = _decodeWithDecoder(
+          ZLibDecoder(),
+          compressed.sublist(0, end),
+          maxDecodedBytes,
+        );
+      } catch (_) {
+        continue;
+      }
+      if (_sameBytes(candidateDecoded, decoded)) {
+        return end == compressed.length;
+      }
+    }
+    return false;
   }
 
   bool _isCompleteGzipStream(List<int> compressed, List<int> decoded) {
@@ -189,19 +213,55 @@ final class Pob2ShareCodeDecoder {
         (compressed[3] & 0xe0) != 0) {
       return false;
     }
-    final length = compressed.length;
-    final expectedCrc =
-        compressed[length - 8] |
-        (compressed[length - 7] << 8) |
-        (compressed[length - 6] << 16) |
-        (compressed[length - 5] << 24);
-    final expectedSize =
-        compressed[length - 4] |
-        (compressed[length - 3] << 8) |
-        (compressed[length - 2] << 16) |
-        (compressed[length - 1] << 24);
-    return expectedCrc == _crc32(decoded) &&
-        expectedSize == (decoded.length & 0xffffffff);
+    final expectedCrc = _crc32(decoded);
+    final expectedSize = decoded.length & 0xffffffff;
+    var candidates = 0;
+    for (var end = 18; end <= compressed.length; end += 1) {
+      final offset = end - 8;
+      final crc =
+          compressed[offset] |
+          (compressed[offset + 1] << 8) |
+          (compressed[offset + 2] << 16) |
+          (compressed[offset + 3] << 24);
+      final size =
+          compressed[offset + 4] |
+          (compressed[offset + 5] << 8) |
+          (compressed[offset + 6] << 16) |
+          (compressed[offset + 7] << 24);
+      if (crc != expectedCrc || size != expectedSize) {
+        continue;
+      }
+      candidates += 1;
+      if (candidates > 64) {
+        return false;
+      }
+      final List<int> candidateDecoded;
+      try {
+        candidateDecoded = _decodeWithDecoder(
+          gzip.decoder,
+          compressed.sublist(0, end),
+          maxDecodedBytes,
+        );
+      } catch (_) {
+        continue;
+      }
+      if (_sameBytes(candidateDecoded, decoded)) {
+        return end == compressed.length;
+      }
+    }
+    return false;
+  }
+
+  bool _sameBytes(List<int> left, List<int> right) {
+    if (left.length != right.length) {
+      return false;
+    }
+    for (var index = 0; index < left.length; index += 1) {
+      if (left[index] != right[index]) {
+        return false;
+      }
+    }
+    return true;
   }
 
   List<int> _decodeWithDecoder(

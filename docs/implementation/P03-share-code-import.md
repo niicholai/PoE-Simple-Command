@@ -61,3 +61,9 @@ P03 commit `74a1d7e` needs two corrections before P04. Formatting, Flutter analy
 The invalid-retry correction passed, and the original truncated zlib and gzip cases now fail import. Formatting, Flutter analysis, all 16 focused tests, all 119 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. The pinned XML and share-code imports still produced 56.84375 Hit DPS and 12 Mana Cost.
 
 **Require the zlib stream to consume the entire payload.** I appended a second copy of the four-byte zlib trailer to the pinned fixture's share code. Import accepted the extra bytes and replaced the active plan without an error. The decoder stops at the first stream end, while the completion check compares the last four bytes of the supplied payload. That check can therefore validate bytes outside the stream. Validate stream completion and consumed input at the same boundary, while retaining the decoded-output limit. Add a regression that rejects a valid zlib stream with a duplicated trailer and preserves the active plan. This is the remaining correction before P04.
+
+### 2026-12-30 follow-up - complete stream boundary correction
+
+- `app/lib/src/planner/pob2_share_code.dart`: completion validation now finds the earliest valid zlib/gzip stream boundary by checking each matching trailer candidate with the bounded decoder and requires that boundary to equal the full payload length. Trailing duplicate trailers and other excess bytes are rejected without bypassing the decoded-output limit.
+- Added regressions for duplicated zlib/gzip trailers and for preserving the active plan, preview, and history when a duplicated zlib trailer is submitted.
+- Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused share-code tests -> 18 passed; full `flutter test` without runtime env -> 111 passed, 10 skipped.

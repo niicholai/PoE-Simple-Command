@@ -272,6 +272,36 @@ void main() {
       },
     );
 
+    test(
+      'duplicated share-code zlib trailer preserves the active plan',
+      () async {
+        final engine = _RecordingEngine();
+        final workflow = _workflow(engine);
+        final xml = File(_fixturePath).readAsStringSync();
+        final compressed = zlib.encode(utf8.encode(xml));
+        final duplicatedCode = base64Url
+            .encode(<int>[
+              ...compressed,
+              ...compressed.sublist(compressed.length - 4),
+            ])
+            .replaceAll('=', '');
+        await workflow.openFile();
+        await workflow.previewSelectedReplacement();
+        workflow.applyPreviewedEdit();
+        await workflow.previewSelectedReplacement();
+        final activePlan = workflow.state.plan;
+        final activePreview = workflow.state.preview;
+        final activeHistory = workflow.state.history;
+
+        await workflow.importShareCode(duplicatedCode);
+
+        expect(workflow.state.error?.kind, MvpWorkflowErrorKind.importFailed);
+        expect(workflow.state.plan, same(activePlan));
+        expect(workflow.state.preview, same(activePreview));
+        expect(workflow.state.history, same(activeHistory));
+      },
+    );
+
     test('invalid retry clears the earlier queued share code', () async {
       final engine = _RecordingEngine();
       final workflow = _workflow(engine);

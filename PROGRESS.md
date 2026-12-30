@@ -479,3 +479,17 @@
 
 - Reviewed `df06a2b`. The invalid retry and original truncated-trailer regressions passed. Formatting, Flutter analysis, all 16 focused tests, all 119 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun.
 - One correction remains before P04. A share code with a duplicate zlib trailer still replaces the active plan. See the [P03 follow-up review](docs/implementation/P03-share-code-import.md#follow-up-review-of-df06a2b) for the reproduction and required regression.
+
+### 2026-12-30 follow-up - P03 complete stream boundary correction
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Reject any zlib/gzip payload with bytes beyond the first complete compressed stream, including a duplicated trailer, while keeping the decoded-output limit and preserving the active plan.
+- Actual work:
+  - `app/lib/src/planner/pob2_share_code.dart`: stream validation now scans trailer candidates, re-decodes each candidate with the bounded decoder, requires the earliest valid stream boundary to consume the entire supplied payload, and rejects duplicated or trailing bytes.
+  - Added decoder regressions for duplicated zlib/gzip trailers and a workflow regression confirming a duplicated zlib trailer preserves the active plan, preview, and history.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused share-code tests -> 18 passed.
+  - Full `flutter test` without runtime env -> 111 passed, 10 skipped.
+- Fixes and reasons: Fixed the remaining review finding by validating stream completion against the consumed input boundary rather than the payload's final bytes.
