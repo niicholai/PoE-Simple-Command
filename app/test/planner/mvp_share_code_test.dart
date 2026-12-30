@@ -244,5 +244,56 @@ void main() {
         'PoB2 share code',
       );
     });
+
+    test(
+      'truncated share-code trailer preserves plan, preview, and history',
+      () async {
+        final engine = _RecordingEngine();
+        final workflow = _workflow(engine);
+        final xml = File(_fixturePath).readAsStringSync();
+        final compressed = zlib.encode(utf8.encode(xml));
+        final truncatedCode = base64Url
+            .encode(compressed.sublist(0, compressed.length - 1))
+            .replaceAll('=', '');
+        await workflow.openFile();
+        await workflow.previewSelectedReplacement();
+        workflow.applyPreviewedEdit();
+        await workflow.previewSelectedReplacement();
+        final activePlan = workflow.state.plan;
+        final activePreview = workflow.state.preview;
+        final activeHistory = workflow.state.history;
+
+        await workflow.importShareCode(truncatedCode);
+
+        expect(workflow.state.error?.kind, MvpWorkflowErrorKind.importFailed);
+        expect(workflow.state.plan, same(activePlan));
+        expect(workflow.state.preview, same(activePreview));
+        expect(workflow.state.history, same(activeHistory));
+      },
+    );
+
+    test('invalid retry clears the earlier queued share code', () async {
+      final engine = _RecordingEngine();
+      final workflow = _workflow(engine);
+      final code = File(_fixtureCodePath).readAsStringSync();
+      await workflow.openFile();
+      await workflow.previewSelectedReplacement();
+      workflow.applyPreviewedEdit();
+      final activePlan = workflow.state.plan;
+      final activeHistory = workflow.state.history;
+
+      await workflow.importShareCode(code);
+      expect(workflow.state.hasPendingPlanChange, isTrue);
+
+      await workflow.importShareCode('not a valid share code!');
+
+      expect(workflow.state.error?.kind, MvpWorkflowErrorKind.importFailed);
+      expect(workflow.state.hasPendingPlanChange, isFalse);
+      expect(workflow.state.pendingSourceSwitch, isNull);
+      expect(workflow.state.pendingShareCode, isNull);
+      await workflow.discardAndSwitchSource();
+      expect(workflow.state.plan, same(activePlan));
+      expect(workflow.state.history, same(activeHistory));
+    });
   });
 }

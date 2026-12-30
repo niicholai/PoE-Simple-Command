@@ -459,3 +459,18 @@
 
 - Reviewed `74a1d7e`. Formatting, Flutter analysis, all 11 focused share-code tests, all 114 tests with the pinned PoB2 fixtures enabled, and the Windows release build passed on rerun. The pinned W02 XML and its share-code encoding produced the same baseline on PoB2 0.28.1.
 - P03 needs two corrections before P04. A truncated compressed code replaced the active plan, and an invalid retry left an earlier valid code queued behind the dirty-state prompt. See the [P03 review](docs/implementation/P03-share-code-import.md#lead-engineer-review) for reproductions and required regressions.
+
+### 2026-12-30 follow-up - P03 review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Reject incomplete compressed streams before XML import, enforce standard Base64 padding, and ensure a failed share-code retry cannot leave an earlier queued code active behind the dirty-state prompt.
+- Actual work:
+  - `app/lib/src/planner/pob2_share_code.dart`: validate zlib completion with header/Adler-32 trailer checks and gzip completion with CRC-32/ISIZE trailer checks; reject invalid or arbitrary trailing Base64 padding.
+  - `app/lib/src/planner/mvp_workflow.dart`: clear pending source/reopen/share-code targets on failed share-code validation.
+  - Added decoder regressions for truncated zlib/gzip streams and padding; workflow regression for truncated trailer preserving plan/preview/history and retry clearing; widget regression for invalid retry invalidating the earlier queued code while preserving plan/history.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused share-code tests -> 16 passed.
+  - Full `flutter test` without runtime env -> 109 passed, 10 skipped.
+- Fixes and reasons: Fixed both review findings: complete compressed-stream validation with checksum/length checks and pending-target invalidation on failed retries.

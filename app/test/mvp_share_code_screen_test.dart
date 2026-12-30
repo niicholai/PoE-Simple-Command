@@ -119,4 +119,31 @@ void main() {
     expect(workflow.state.plan, same(plan));
     expect(workflow.state.history, same(history));
   });
+
+  testWidgets('invalid retry invalidates the earlier queued share code', (
+    WidgetTester tester,
+  ) async {
+    final workflow = _workflow();
+    await tester.pumpWidget(PscApp(workflow: workflow));
+    await _tapVisible(tester, find.byKey(const Key('open-pob2-file-button')));
+    await _tapVisible(
+      tester,
+      find.byKey(const Key('preview-replacement-button')),
+    );
+    await _tapVisible(tester, find.byKey(const Key('apply-edit-button')));
+    final plan = workflow.state.plan;
+    final history = workflow.state.history;
+
+    await _importShareCode(tester, File(_fixtureCodePath).readAsStringSync());
+    expect(find.byKey(const Key('pending-source-switch')), findsOneWidget);
+
+    await _importShareCode(tester, 'not a valid share code!');
+
+    expect(find.byKey(const Key('import-error')), findsOneWidget);
+    expect(find.byKey(const Key('pending-source-switch')), findsNothing);
+    expect(find.byKey(const Key('switch-discard-button')), findsNothing);
+    expect(workflow.state.hasPendingPlanChange, isFalse);
+    expect(workflow.state.plan, same(plan));
+    expect(workflow.state.history, same(history));
+  });
 }

@@ -298,6 +298,9 @@ final class MvpWorkflow {
       const Pob2ShareCodeDecoder().decodeXml(trimmed);
     } on Pob2ShareCodeException catch (error) {
       _state = _state.copyWith(
+        pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.importFailed,
           title: 'Import failed',
@@ -308,6 +311,9 @@ final class MvpWorkflow {
       return;
     } catch (error) {
       _state = _state.copyWith(
+        pendingSourceSwitch: null,
+        pendingReopenSaveId: null,
+        pendingShareCode: null,
         error: MvpWorkflowError(
           kind: MvpWorkflowErrorKind.importFailed,
           title: 'Import failed',

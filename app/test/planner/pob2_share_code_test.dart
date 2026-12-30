@@ -24,17 +24,53 @@ void main() {
       expect(decoded, expected);
     });
 
-    test('accepts zlib, gzip, URL-safe Base64, padding, and whitespace', () {
+    test('accepts zlib, gzip, valid padding, and whitespace', () {
       const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
       final zlibCode = _encodeShareCode(xml);
       final gzipCode = _encodeShareCode(xml, useGzip: true);
-      final wrapped =
-          '${zlibCode.substring(0, 8)}\n  '
-          '${zlibCode.substring(8)}===';
+      final padded = base64.encode(zlib.encode(utf8.encode(xml)));
+      final wrapped = '${padded.substring(0, 8)}\n  ${padded.substring(8)}';
 
       expect(const Pob2ShareCodeDecoder().decodeXml(zlibCode), xml);
       expect(const Pob2ShareCodeDecoder().decodeXml(gzipCode), xml);
       expect(const Pob2ShareCodeDecoder().decodeXml(wrapped), xml);
+    });
+
+    test('rejects arbitrary trailing Base64 padding', () {
+      const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
+      final code = _encodeShareCode(xml);
+      const decoder = Pob2ShareCodeDecoder();
+
+      expect(
+        () => decoder.decodeXml('$code===='),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+      expect(
+        () => decoder.decodeXml('$code=AAAA'),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+    });
+
+    test('rejects truncated zlib and gzip streams', () {
+      const xml = '<PathOfBuilding2><Build/></PathOfBuilding2>';
+      final zlibBytes = zlib.encode(utf8.encode(xml));
+      final gzipBytes = gzip.encode(utf8.encode(xml));
+      final truncatedZlib = base64Url
+          .encode(zlibBytes.sublist(0, zlibBytes.length - 1))
+          .replaceAll('=', '');
+      final truncatedGzip = base64Url
+          .encode(gzipBytes.sublist(0, gzipBytes.length - 1))
+          .replaceAll('=', '');
+      const decoder = Pob2ShareCodeDecoder();
+
+      expect(
+        () => decoder.decodeXml(truncatedZlib),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
+      expect(
+        () => decoder.decodeXml(truncatedGzip),
+        throwsA(isA<Pob2ShareCodeFormatException>()),
+      );
     });
 
     test('rejects empty, link, and malformed input', () {
