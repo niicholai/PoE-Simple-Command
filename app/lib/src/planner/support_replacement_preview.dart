@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 import '../calculator/calculator_contract.dart';
 import '../calculator/calculator_engine.dart';
 import 'pob2_gem_role.dart';
+import 'planner_preview_contract.dart';
 import 'planner_state.dart';
 
 class PlannerPreviewException implements Exception {
@@ -157,7 +158,7 @@ final class PreviewWarning {
   final String message;
 }
 
-final class SupportReplacementPreview {
+final class SupportReplacementPreview implements PlannerPreviewReview {
   SupportReplacementPreview({
     required this.edit,
     required this.targetRevisionId,
@@ -189,10 +190,15 @@ final class SupportReplacementPreview {
        _verifiedByCalculator = true;
 
   final ReplaceSupportEdit edit;
+  @override
   final RevisionId targetRevisionId;
+  @override
   final PlannerRevision candidateRevision;
+  @override
   final CalculatorRequest baselineRequest;
+  @override
   final CalculatorRequest candidateRequest;
+  @override
   final Object planInstanceToken;
   final CalculatorReply baselineReply;
   final CalculatorReply candidateReply;
@@ -200,6 +206,7 @@ final class SupportReplacementPreview {
   final List<PreviewWarning> warnings;
   final bool _verifiedByCalculator;
 
+  @override
   bool get isVerifiedReview => _verifiedByCalculator;
 
   double? deltaFor(MetricKey metric) => metrics[metric]?.delta;

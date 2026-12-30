@@ -1,4 +1,6 @@
 import '../calculator/calculator_contract.dart';
+import 'gear_replacement_preview.dart';
+import 'planner_preview_contract.dart';
 import 'planner_state.dart';
 import 'pob2_xml_importer.dart';
 import 'support_replacement_preview.dart';
@@ -41,7 +43,14 @@ final class PlannerCommand {
     return PlannerCommand(review: preview, label: label);
   }
 
-  final SupportReplacementPreview review;
+  factory PlannerCommand.fromGearReplacementPreview({
+    required GearReplacementPreview preview,
+    required String label,
+  }) {
+    return PlannerCommand(review: preview, label: label);
+  }
+
+  final PlannerPreviewReview review;
   final String label;
 
   RevisionId get targetRevisionId => review.targetRevisionId;
@@ -322,7 +331,31 @@ final class PlannerWorkspace {
         'Candidate revision snapshot does not match its input XML.',
       );
     }
+    if (!_sameSlots(imported.snapshot.slots, candidate.snapshot.slots)) {
+      throw const PlannerCommandValidationException(
+        'Candidate revision snapshot slots do not match its input XML.',
+      );
+    }
   }
+}
+
+bool _sameSlots(List<EquipmentSlot> left, List<EquipmentSlot> right) {
+  if (left.length != right.length) {
+    return false;
+  }
+  for (var index = 0; index < left.length; index += 1) {
+    final a = left[index];
+    final b = right[index];
+    if (a.id != b.id ||
+        a.displayLabel != b.displayLabel ||
+        a.itemId != b.itemId ||
+        a.itemName != b.itemName ||
+        a.itemText != b.itemText ||
+        a.itemUnavailable != b.itemUnavailable) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool _sameStrings(Iterable<String> left, Iterable<String> right) {

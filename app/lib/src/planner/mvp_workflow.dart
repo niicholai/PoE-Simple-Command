@@ -5,6 +5,7 @@ import '../guide/guide_build_parser.dart';
 import '../save/planner_save_repository.dart';
 import '../save/save_exceptions.dart';
 import '../save/save_models.dart';
+import 'gear_replacement_preview.dart';
 import 'pob2_share_code.dart';
 import 'pob2_xml_importer.dart';
 import 'planner_commands.dart';
@@ -90,6 +91,9 @@ final class MvpWorkflowState {
     this.replacementChoices = const <SupportChoice>[],
     this.selectedReplacementGemId,
     this.preview,
+    this.selectedGearSlotId,
+    this.selectedGearCandidateSlotId,
+    this.gearPreview,
     this.phase = MvpWorkflowPhase.idle,
     this.error,
     this.savedPlans = const <SavedPlanSummary>[],
@@ -111,6 +115,9 @@ final class MvpWorkflowState {
   final List<SupportChoice> replacementChoices;
   final String? selectedReplacementGemId;
   final SupportReplacementPreview? preview;
+  final String? selectedGearSlotId;
+  final String? selectedGearCandidateSlotId;
+  final GearReplacementPreview? gearPreview;
   final MvpWorkflowPhase phase;
   final MvpWorkflowError? error;
   final List<SavedPlanSummary> savedPlans;
@@ -164,6 +171,34 @@ final class MvpWorkflowState {
     return null;
   }
 
+  EquipmentSlot? get selectedGearSlot {
+    final plan = this.plan;
+    final key = selectedGearSlotId;
+    if (plan == null || key == null) {
+      return null;
+    }
+    for (final slot in plan.working.snapshot.slots) {
+      if (slot.id.value == key) {
+        return slot;
+      }
+    }
+    return null;
+  }
+
+  EquipmentSlot? get selectedGearCandidateSlot {
+    final plan = this.plan;
+    final key = selectedGearCandidateSlotId;
+    if (plan == null || key == null) {
+      return null;
+    }
+    for (final slot in plan.working.snapshot.slots) {
+      if (slot.id.value == key) {
+        return slot;
+      }
+    }
+    return null;
+  }
+
   MvpWorkflowState copyWith({
     Object? plan = _unset,
     Object? selectedPath = _unset,
@@ -174,6 +209,9 @@ final class MvpWorkflowState {
     Object? replacementChoices = _unset,
     Object? selectedReplacementGemId = _unset,
     Object? preview = _unset,
+    Object? selectedGearSlotId = _unset,
+    Object? selectedGearCandidateSlotId = _unset,
+    Object? gearPreview = _unset,
     MvpWorkflowPhase? phase,
     Object? error = _unset,
     Object? savedPlans = _unset,
@@ -215,6 +253,16 @@ final class MvpWorkflowState {
       preview: identical(preview, _unset)
           ? this.preview
           : preview as SupportReplacementPreview?,
+      selectedGearSlotId: identical(selectedGearSlotId, _unset)
+          ? this.selectedGearSlotId
+          : selectedGearSlotId as String?,
+      selectedGearCandidateSlotId:
+          identical(selectedGearCandidateSlotId, _unset)
+          ? this.selectedGearCandidateSlotId
+          : selectedGearCandidateSlotId as String?,
+      gearPreview: identical(gearPreview, _unset)
+          ? this.gearPreview
+          : gearPreview as GearReplacementPreview?,
       phase: phase ?? this.phase,
       error: identical(error, _unset) ? this.error : error as MvpWorkflowError?,
       savedPlans: identical(savedPlans, _unset)
@@ -738,6 +786,7 @@ final class MvpWorkflow {
       replacementChoices: choices.replacements,
       selectedReplacementGemId: choices.selectedReplacementGemId,
       preview: null,
+      gearPreview: null,
       error: null,
     );
     _notify();
@@ -770,6 +819,55 @@ final class MvpWorkflow {
       return;
     }
     _state = _state.copyWith(selectedReplacementGemId: gemId, preview: null);
+    _notify();
+  }
+
+  void selectGearSlot(String slotId) {
+    if (_state.isBusy) {
+      return;
+    }
+    final plan = _state.plan;
+    if (plan == null || _state.selectedGearSlotId == slotId) {
+      return;
+    }
+    if (!plan.working.snapshot.slots.any((slot) => slot.id.value == slotId)) {
+      return;
+    }
+    _state = _state.copyWith(
+      selectedGearSlotId: slotId,
+      gearPreview: null,
+      error: null,
+    );
+    _notify();
+  }
+
+  void selectGearCandidateSlot(String slotId) {
+    if (_state.isBusy) {
+      return;
+    }
+    final plan = _state.plan;
+    if (plan == null || _state.selectedGearCandidateSlotId == slotId) {
+      return;
+    }
+    EquipmentSlot? source;
+    for (final slot in plan.working.snapshot.slots) {
+      if (slot.id.value == slotId) {
+        source = slot;
+        break;
+      }
+    }
+    if (source == null ||
+        source.itemUnavailable ||
+        source.itemId == null ||
+        source.itemName == null ||
+        source.itemText == null) {
+      return;
+    }
+    _state = _state.copyWith(
+      selectedGearCandidateSlotId: slotId,
+      gearPreview: null,
+      error: null,
+    );
     _notify();
   }
 
@@ -1041,6 +1139,156 @@ final class MvpWorkflow {
         replacementChoices: choices.replacements,
         selectedReplacementGemId: choices.selectedReplacementGemId,
         preview: null,
+        gearPreview: null,
+        error: null,
+      );
+    } on PlannerEditException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: error.message,
+        ),
+      );
+    } on Pob2ImportException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: error.message,
+        ),
+      );
+    } catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.editFailed,
+          title: 'Apply failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  Future<void> previewSelectedGearReplacement() async {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    final slot = state.selectedGearSlot;
+    final candidateSlot = state.selectedGearCandidateSlot;
+    if (plan == null || slot == null || candidateSlot == null) {
+      _state = state.copyWith(
+        error: const MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.calculationFailed,
+          title: 'Preview unavailable',
+          message:
+              'Select a target slot and a concrete replacement item before '
+              'previewing a gear replacement.',
+        ),
+      );
+      _notify();
+      return;
+    }
+    final ConcreteItemTemplate replacement;
+    try {
+      replacement = ConcreteItemTemplate.fromEquipmentSlot(candidateSlot);
+    } on PlannerPreviewException catch (error) {
+      _state = state.copyWith(
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.calculationFailed,
+          title: 'Preview unavailable',
+          message: error.message,
+        ),
+      );
+      _notify();
+      return;
+    }
+
+    _previewSequence += 1;
+    final requestIdPrefix = 'mvp-gear-preview-$_previewSequence';
+    _state = state.copyWith(
+      phase: MvpWorkflowPhase.previewing,
+      gearPreview: null,
+      error: null,
+    );
+    _notify();
+
+    try {
+      final engine = engineProvider();
+      final service = PlannerPreviewService(engine: engine);
+      final preview = await service.previewGearReplacement(
+        state: plan,
+        edit: ReplaceGearEdit(slotId: slot.id, replacement: replacement),
+        requestIdPrefix: requestIdPrefix,
+      );
+      _state = _state.copyWith(
+        phase: MvpWorkflowPhase.idle,
+        gearPreview: preview,
+        error: null,
+      );
+    } catch (error) {
+      _state = _state.copyWith(
+        phase: MvpWorkflowPhase.idle,
+        gearPreview: null,
+        error: MvpWorkflowError(
+          kind: MvpWorkflowErrorKind.calculationFailed,
+          title: 'Calculation failed',
+          message: _describeError(error),
+        ),
+      );
+    }
+    _notify();
+  }
+
+  void discardGearPreview() {
+    if (_state.isBusy || _state.gearPreview == null) {
+      return;
+    }
+    _state = _state.copyWith(gearPreview: null);
+    _notify();
+  }
+
+  void applyPreviewedGearEdit() {
+    if (_state.isBusy) {
+      return;
+    }
+    final state = _state;
+    final plan = state.plan;
+    final preview = state.gearPreview;
+    if (plan == null || preview == null) {
+      _setEditFailure(
+        'Apply failed',
+        'Preview a gear replacement before applying an edit.',
+      );
+      _notify();
+      return;
+    }
+    try {
+      final slot = plan.working.snapshot.findSlot(preview.edit.slotId);
+      final oldName = slot?.itemName ?? 'Empty slot';
+      final command = PlannerCommand.fromGearReplacementPreview(
+        preview: preview,
+        label:
+            'Replace ${slot?.displayLabel ?? preview.edit.slotId.value}: '
+            '$oldName -> ${preview.edit.replacement.displayName}',
+      );
+      final workspace = PlannerWorkspace(
+        state: plan,
+        history: state.history,
+      ).applyCommand(command);
+      final choices = _buildChoices(workspace.state);
+      _state = state.copyWith(
+        plan: workspace.state,
+        history: workspace.history,
+        targetChoices: choices.targets,
+        selectedTargetSupportId: choices.selectedTargetId,
+        replacementChoices: choices.replacements,
+        selectedReplacementGemId: choices.selectedReplacementGemId,
+        preview: null,
+        selectedGearCandidateSlotId: null,
+        gearPreview: null,
         error: null,
       );
     } on PlannerEditException catch (error) {
@@ -1096,6 +1344,7 @@ final class MvpWorkflow {
         replacementChoices: choices.replacements,
         selectedReplacementGemId: choices.selectedReplacementGemId,
         preview: null,
+        gearPreview: null,
         error: null,
       );
     } on PlannerEditException catch (error) {

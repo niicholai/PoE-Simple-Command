@@ -81,3 +81,9 @@ Formatting, Flutter analysis, all 9 focused tests, all 163 tests with pinned PoB
 - `app/lib/src/guide/guide_markup.dart`: restored the documented `unique` color tag to the supported-tag allowlist.
 - Added a regression rendering `Keep life < 50% and prefer <unique>{Kalandra's Touch}.` as `Keep life < 50% and prefer Kalandra's Touch.`, preserving the literal comparison and stripping the tag.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused presentation test -> 2 passed; full `flutter test` without runtime env -> 153 passed, 10 skipped.
+
+### Lead engineer sign-off
+
+P05B passed review on `31713c2`. The renderer strips the restored `unique` tag and preserves the preceding literal comparison. A direct probe checked all 22 documented tag forms with that same comparison. Formatting, Flutter analysis, all 9 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+
+[P06](02-planner.md#p06-compare-and-apply-a-gear-replacement) is ready for the owner's approval.

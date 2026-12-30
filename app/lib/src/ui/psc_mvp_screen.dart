@@ -170,6 +170,7 @@ class _PscMvpScreenState extends State<PscMvpScreen> {
           )
         : null;
     final comparison = <Widget>[
+      _GearReplacementPanel(state: state, workflow: _workflow),
       _ReplacementPanel(state: state, workflow: _workflow),
       _EditHistoryPanel(state: state, workflow: _workflow),
     ];
@@ -1771,6 +1772,273 @@ class _EditHistoryPanel extends StatelessWidget {
                 style: const TextStyle(fontSize: 12, color: pscSecondary),
               ),
             ),
+        ],
+      ],
+    );
+  }
+}
+
+class _GearReplacementPanel extends StatelessWidget {
+  const _GearReplacementPanel({required this.state, required this.workflow});
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = state.plan;
+    final slots = plan?.working.snapshot.slots ?? const <EquipmentSlot>[];
+    final concreteCandidates = slots
+        .where(
+          (slot) =>
+              !slot.itemUnavailable &&
+              slot.itemId != null &&
+              slot.itemName != null &&
+              slot.itemText != null,
+        )
+        .toList(growable: false);
+    final selectedSlotId = state.selectedGearSlotId;
+    final selectedCandidateId = state.selectedGearCandidateSlotId;
+    final canPreview =
+        !state.isBusy &&
+        selectedSlotId != null &&
+        selectedCandidateId != null &&
+        slots.any((slot) => slot.id.value == selectedSlotId);
+    return _Panel(
+      key: const Key('gear-replacement-panel'),
+      title: 'Gear replacement',
+      children: <Widget>[
+        const Text(
+          'Select a target slot and a concrete item from the imported build. '
+          'Guide gear hints are not concrete items. Illegal slot assignments '
+          'are rejected before calculation.',
+        ),
+        if (concreteCandidates.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 12),
+            child: Text(
+              'No concrete replacement items are available in this import.',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        const SizedBox(height: 12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final fieldWidth = width >= 410 ? (width - 48) / 2 : width;
+            return Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: <Widget>[
+                SizedBox(
+                  width: fieldWidth,
+                  child: _LabeledDropdown(
+                    dropdownKey: const Key('gear-slot-dropdown'),
+                    label: 'Target slot',
+                    value: selectedSlotId,
+                    options: slots
+                        .map(
+                          (slot) => DropdownMenuItem<String>(
+                            value: slot.id.value,
+                            child: Text(
+                              '${slot.displayLabel}: '
+                              '${slot.itemName ?? 'Empty slot'}',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: state.isBusy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              workflow.selectGearSlot(value);
+                            }
+                          },
+                  ),
+                ),
+                if (width >= 410)
+                  const Icon(Icons.arrow_forward, size: 16, color: pscCopper),
+                SizedBox(
+                  width: fieldWidth,
+                  child: _LabeledDropdown(
+                    dropdownKey: const Key('gear-candidate-dropdown'),
+                    label: 'With concrete item',
+                    value: selectedCandidateId,
+                    options: concreteCandidates
+                        .map(
+                          (slot) => DropdownMenuItem<String>(
+                            value: slot.id.value,
+                            child: Text(
+                              '${slot.itemName} (${slot.displayLabel})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: state.isBusy
+                        ? null
+                        : (value) {
+                            if (value != null) {
+                              workflow.selectGearCandidateSlot(value);
+                            }
+                          },
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          key: const Key('gear-preview-button'),
+          onPressed: canPreview
+              ? () {
+                  workflow.previewSelectedGearReplacement();
+                }
+              : null,
+          icon: state.phase == MvpWorkflowPhase.previewing
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.compare_arrows),
+          label: Text(
+            state.phase == MvpWorkflowPhase.previewing
+                ? 'Calculating gear...'
+                : 'Preview gear replacement',
+          ),
+        ),
+        if (state.gearPreview != null) ...<Widget>[
+          const SizedBox(height: 16),
+          _GearPreviewPanel(state: state, workflow: workflow),
+        ],
+      ],
+    );
+  }
+}
+
+class _GearPreviewPanel extends StatelessWidget {
+  const _GearPreviewPanel({required this.state, required this.workflow});
+
+  final MvpWorkflowState state;
+  final MvpWorkflow workflow;
+
+  @override
+  Widget build(BuildContext context) {
+    final plan = state.plan!;
+    final preview = state.gearPreview!;
+    final slot = plan.working.snapshot.findSlot(preview.edit.slotId);
+    final oldName = slot?.itemName ?? 'Empty slot';
+    return Column(
+      key: const Key('gear-preview-panel'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Wrap(
+          spacing: 24,
+          runSpacing: 8,
+          children: <Widget>[
+            _ContextChip(
+              label: 'Gear replacement',
+              value:
+                  '${slot?.displayLabel ?? preview.edit.slotId.value}: '
+                  '$oldName -> ${preview.edit.replacement.displayName}',
+            ),
+            _ContextChip(
+              label: 'Scenario',
+              value:
+                  '${preview.baselineReply.scenario.enemyPreset}, '
+                  'area level ${preview.baselineReply.scenario.areaLevel}',
+            ),
+            _ContextChip(
+              label: 'Revisions',
+              value:
+                  '${preview.targetRevisionId.value} -> '
+                  '${preview.candidateRevision.id.value}',
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        _ContextChip(
+          label: 'Calculator context',
+          value:
+              'Engine ${preview.baselineReply.engine.version}, '
+              'game data ${preview.baselineReply.gameData.version}',
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: pscInset,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: pscCopper),
+          ),
+          child: Column(
+            children: <Widget>[
+              const _MetricHeaderRow(),
+              for (final metric in calculatorRequiredMetrics)
+                if (preview.metrics[metric] != null)
+                  _MetricRow(
+                    key: ValueKey<String>('gear-metric-row-${metric.wireName}'),
+                    delta: preview.metrics[metric]!,
+                  ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 16,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            OutlinedButton(
+              key: const Key('discard-gear-preview-button'),
+              onPressed: state.isBusy ? null : workflow.discardGearPreview,
+              child: const Text('Discard gear preview'),
+            ),
+            FilledButton.icon(
+              key: const Key('apply-gear-edit-button'),
+              onPressed: state.isBusy
+                  ? null
+                  : () {
+                      workflow.applyPreviewedGearEdit();
+                    },
+              icon: const Icon(Icons.check_circle_outline),
+              label: const Text('Apply gear change'),
+            ),
+          ],
+        ),
+        if (preview.warnings.isNotEmpty) ...<Widget>[
+          const SizedBox(height: 12),
+          Container(
+            key: const Key('gear-preview-warnings'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: pscPanel,
+              border: Border.all(color: pscAccent),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text(
+                  'Uncalculated values',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: pscAccent,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                for (final warning in preview.warnings)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(_warningText(warning)),
+                  ),
+              ],
+            ),
+          ),
         ],
       ],
     );

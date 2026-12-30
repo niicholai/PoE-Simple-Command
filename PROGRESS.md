@@ -678,3 +678,26 @@
   - Focused presentation tests -> 2 passed.
   - Full `flutter test` without runtime env -> 153 passed, 10 skipped.
 - Fixes and reasons: Fixed the final P05B follow-up review regression.
+
+### P05B lead engineer sign-off
+
+- P05B passed review on `31713c2`. The restored `unique` tag and the literal-comparison regression passed. Formatting, Flutter analysis, all 9 focused tests, all 163 tests with pinned PoB2 0.28.1, and the Windows release build passed.
+- [P06](docs/implementation/02-planner.md#p06-compare-and-apply-a-gear-replacement) is ready for the owner's approval. See the [P05B sign-off](docs/implementation/P05B-open-guide-recommendations.md#lead-engineer-sign-off).
+
+## P06 - Compare and apply a gear replacement
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Add concrete gear replacement selection, preview, apply, and undo through the shared planner pipeline; display deltas; explain illegal slot assignments; preserve the imported reference; and verify a real pinned PoB2 gear delta.
+- Actual work:
+  - Added `app/lib/src/planner/gear_replacement_preview.dart` and `planner_preview_contract.dart`; generalized `PlannerCommand` for shared support/gear verified reviews and added candidate slot snapshot validation.
+  - Added gear slot/candidate selection, preview/discard/apply methods, and the `Gear replacement` UI panel with metric deltas, warnings, apply/discard, and explicit illegal-slot errors.
+  - Added `pob2_gear_fixture.xml`, focused preview/workflow/widget tests, and opt-in real pinned PoB2 gear test.
+  - Updated README and added `docs/implementation/P06-gear-replacement-comparison.md`.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused P06 tests -> 9 passed (4 preview, 2 workflow, 3 widget).
+  - Real pinned PoB2 gear test -> passed with baseline `56.84375` DPS / `12` mana and candidate `100.98125` DPS / `18` mana (deltas `+44.1375` / `+6`).
+  - Full `flutter test` without runtime env -> 162 passed, 11 skipped.
+  - Full `flutter test` with pinned PoB2 0.28.1 -> 172 passed, 1 skipped (legacy-tree fixture env not set).
+- Fixes and reasons: Preserved source-item child data (`ModRange`) through candidate XML copy and added trailing newline for copied item text; made candidate snapshot validation include slots; avoided duplicate busy text by labeling gear calculation `Calculating gear...`.

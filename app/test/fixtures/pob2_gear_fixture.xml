@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build ascendClassName="Lich" className="Witch" level="20" mainSocketGroup="1" targetVersion="0_1"/>
+	<Items activeItemSet="1">
+		<Item id="1">
+			Rarity: UNIQUE
+Alpha Blade
+Test Sword
+Unique ID: test-alpha
+			<ModRange id="1" range="0.5"/>
+		</Item>
+		<Item id="2">
+			Rarity: UNIQUE
+Beta Blade
+Test Sword
+Unique ID: test-beta
+			<ModRange id="1" range="0.5"/>
+		</Item>
+		<ItemSet id="1" title="Default">
+			<Slot itemId="1" itemPbURL="" name="Weapon 1"/>
+			<Slot itemId="2" itemPbURL="" name="Weapon 2"/>
+			<Slot itemId="0" itemPbURL="" name="Helmet"/>
+		</ItemSet>
+	</Items>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" label="">
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SkillGemEssenceDrain" level="5" nameSpec="Essence Drain" quality="0" skillId="EssenceDrainPlayer" variantId="EssenceDrain"/>
+				<Gem enabled="true" gemId="Metadata/Items/Gems/SupportGemPersistence" level="1" nameSpec="Prolonged Duration I" quality="0" skillId="ProlongedDurationSupportPlayer" variantId="ProlongedDurationSupport"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Tree activeSpec="1">
+		<Spec ascendClassId="3" classId="1" nodes="59,116,2254" treeVersion="1_0"/>
+	</Tree>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default"/>
+	</Config>
+</PathOfBuilding2>
