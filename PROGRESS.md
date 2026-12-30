@@ -537,3 +537,23 @@
   - Focused P04/save/importer tests -> 27 passed.
   - Full `flutter test` without runtime env -> 126 passed, 10 skipped.
 - Fixes and reasons: All three review findings fixed; optional selection and slot state are persisted with backward-compatible save decoding.
+
+### 2026-12-30 follow-up. P04 lead engineer re-review
+
+- Reviewed `ba4ed50`. Formatting, Flutter analysis, all 136 tests with the pinned PoB2 0.28.1 runtime, and the Windows release build passed.
+- P04 needs two follow-up corrections before sign-off. An equipped item record with no readable contents leaves gear coverage marked available, and a save with a missing selection field silently opens with comparisons disabled. See the [follow-up review](docs/implementation/P04-character-gear-skill-groups.md#follow-up-lead-engineer-review) for the reproductions.
+
+### 2026-12-30 follow-up - P04 re-review corrections
+
+- Date and status: 2026-12-30, ready for review
+- Intended work: Mark empty item records unavailable with partial gear coverage, and require the selected skill group key on save decode while allowing explicit null.
+- Actual work:
+  - `app/lib/src/planner/pob2_xml_importer.dart`: item records with no readable contents now mark the slot unavailable, clear item details, and make gear coverage partial.
+  - `app/lib/src/save/planner_save_codec.dart`: `state.selectedSkillGroupId` must be present on decode and may be null; missing keys throw a format error.
+  - Added `app/test/fixtures/pob2_import_empty_item_fixture.xml`, importer and save/reopen regressions for empty item records, and save codec tests for missing-key rejection and explicit-null selection.
+- Outcome and verification:
+  - `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed.
+  - `flutter analyze` -> `No issues found!`.
+  - Focused importer/save tests -> 19 passed.
+  - Full `flutter test` without runtime env -> 128 passed, 10 skipped.
+- Fixes and reasons: Fixed both re-review findings: unreadable equipped item records are unavailable/partial, and save selection keys are required with explicit null support.

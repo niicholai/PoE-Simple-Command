@@ -51,3 +51,19 @@ P04 needs three corrections before P05.
 - `app/lib/src/planner/pob2_xml_importer.dart`: explicit `itemId="0"` remains a known-empty slot; missing or unresolved slot item content is marked unavailable with partial gear coverage.
 - Added fixtures `pob2_import_no_skills_fixture.xml`, `pob2_import_empty_skills_fixture.xml`, and `pob2_import_unknown_slot_fixture.xml`, plus importer, workflow, widget, and save/reopen regressions for all three corrections.
 - Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused P04/save/importer tests -> 27 passed; full `flutter test` without runtime env -> 126 passed, 10 skipped.
+
+### Follow-up lead engineer review
+
+Reviewed `ba4ed50`. Formatting, Flutter analysis, all 136 tests with the pinned PoB2 0.28.1 runtime, and the Windows release build passed. The suite covers selection-only dirty prompts, gear inspection with absent or empty skills, and save/reopen with an unknown slot beside an explicitly empty slot.
+
+Two additional cases reproduced with the workflow fixture.
+
+1. An equipped slot can point to an item record with no readable contents. Replacing item 5 with `<Item id="5"/>` kept the weapon's item ID, but the importer reported gear coverage as available and set `itemUnavailable` to false. The inspection UI showed that the item details were unavailable. Mark that slot unavailable and gear coverage partial in the importer, then verify that the state survives save and reopen.
+2. Removing `state.selectedSkillGroupId` from a complete save reopened it with no comparison skill, even though the saved snapshot still had three usable groups. The encoder always writes the key. Keep it required on read, allow an explicit null, and test that a missing key is rejected while saves with an explicit null still reopen for inspection.
+
+### 2026-12-30 follow-up - P04 re-review corrections
+
+- `app/lib/src/planner/pob2_xml_importer.dart`: equipped slots pointing at item records with no readable name/text are now marked `itemUnavailable` and downgrade gear coverage to partial.
+- `app/lib/src/save/planner_save_codec.dart`: `state.selectedSkillGroupId` is required on read, accepts an explicit null, and rejects saves missing the key.
+- Added `app/test/fixtures/pob2_import_empty_item_fixture.xml` plus importer and save/reopen regressions for empty item records, missing selection keys, and explicit-null selection saves.
+- Verification: `dart format --output=none --set-exit-if-changed lib test` -> exit 0, 0 changed; `flutter analyze` -> `No issues found!`; focused importer/save tests -> 19 passed; full `flutter test` without runtime env -> 128 passed, 10 skipped.

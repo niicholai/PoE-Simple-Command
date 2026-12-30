@@ -389,6 +389,22 @@ void main() {
         name: 'No Skills Plan',
         state: noSkillsState,
       );
+      final emptyItemImported = const Pob2XmlImporter().importFile(
+        'test/fixtures/pob2_import_empty_item_fixture.xml',
+        importedAt: DateTime.utc(2026, 12, 30, 12),
+      );
+      final emptyItemState = PlannerState.fromReference(
+        reference: emptyItemImported.reference,
+        workingId: RevisionId('working-1'),
+        selectedSkillGroupId: emptyItemImported.selectedSkillGroupId,
+        scenario: Scenario(enemyPreset: 'Pinnacle', areaLevel: 82),
+        engine: EngineVersion('0.28.1'),
+        gameData: GameDataVersion('1_0'),
+      );
+      final emptyItemSave = repository.saveNew(
+        name: 'Empty Item Plan',
+        state: emptyItemState,
+      );
 
       final freshRepository = PlannerSaveRepository(directory: tempDir);
       final reopenedUnknown = freshRepository.open(unknownSave.id).state;
@@ -406,6 +422,61 @@ void main() {
         freshRepository.open(noSkillsSave.id).state.selectedSkillGroupId,
         isNull,
       );
+      final reopenedEmptyItem = freshRepository.open(emptyItemSave.id).state;
+      final emptyItemSlot = reopenedEmptyItem.working.snapshot.findSlot(
+        SlotId('slot-1'),
+      )!;
+      expect(emptyItemSlot.itemId, '5');
+      expect(emptyItemSlot.itemName, isNull);
+      expect(emptyItemSlot.itemText, isNull);
+      expect(emptyItemSlot.itemUnavailable, isTrue);
+      expect(
+        reopenedEmptyItem.sourceCoverage.statusOf(SourceSection.gear),
+        CoverageStatus.partial,
+      );
+    });
+
+    test('requires the selected skill group key while allowing null', () {
+      final state = _fixtureState();
+      final document = PlannerSaveCodec.encodeDocument(
+        id: SaveId('missing-selection'),
+        name: 'Missing Selection',
+        savedAt: DateTime.utc(2026, 12, 30, 15),
+        state: state,
+      );
+      final stateMap = document['state']! as Map<String, Object?>;
+      expect(stateMap.containsKey('selectedSkillGroupId'), isTrue);
+      stateMap.remove('selectedSkillGroupId');
+      expect(
+        () => PlannerSaveCodec.decodeDocument(
+          jsonDecode(jsonEncode(document)),
+          expectedId: SaveId('missing-selection'),
+        ),
+        throwsA(isA<SaveFormatException>()),
+      );
+
+      final nullDocument = PlannerSaveCodec.encodeDocument(
+        id: SaveId('explicit-null'),
+        name: 'Explicit Null',
+        savedAt: DateTime.utc(2026, 12, 30, 15),
+        state: PlannerState(
+          reference: state.reference,
+          working: state.working,
+          selectedSkillGroupId: null,
+          scenario: state.scenario,
+          engine: state.engine,
+          gameData: state.gameData,
+        ),
+      );
+      final nullStateMap = nullDocument['state']! as Map<String, Object?>;
+      expect(nullStateMap.containsKey('selectedSkillGroupId'), isTrue);
+      expect(nullStateMap['selectedSkillGroupId'], isNull);
+      final decoded = PlannerSaveCodec.decodeDocument(
+        jsonDecode(jsonEncode(nullDocument)),
+        expectedId: SaveId('explicit-null'),
+      );
+      expect(decoded.state.selectedSkillGroupId, isNull);
+      expect(decoded.state.working.snapshot.skillGroups, hasLength(3));
     });
 
     test('decodes existing save documents without optional slot fields', () {

@@ -302,7 +302,7 @@ _GearResult _parseGear(XmlElement root) {
     } else {
       itemId = rawItemId;
       item = items[itemId];
-      if (item == null) {
+      if (item == null || item.name == null || item.text.trim().isEmpty) {
         partial = true;
         itemUnavailable = true;
       }
@@ -312,8 +312,8 @@ _GearResult _parseGear(XmlElement root) {
         id: SlotId('slot-$slotIndex'),
         displayLabel: label,
         itemId: itemId,
-        itemName: item?.name,
-        itemText: item?.text,
+        itemName: itemUnavailable ? null : item?.name,
+        itemText: itemUnavailable ? null : item?.text,
         itemUnavailable: itemUnavailable,
       ),
     );

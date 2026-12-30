@@ -274,6 +274,23 @@ void main() {
       expect(empty.itemUnavailable, isFalse);
     });
 
+    test('marks an item record with no readable contents unavailable', () {
+      final result = importer.importFile(
+        'test/fixtures/pob2_import_empty_item_fixture.xml',
+        importedAt: importedAt,
+      );
+
+      expect(
+        result.sourceCoverage.statusOf(SourceSection.gear),
+        CoverageStatus.partial,
+      );
+      final slot = result.snapshot.findSlot(SlotId('slot-1'))!;
+      expect(slot.itemId, '5');
+      expect(slot.itemName, isNull);
+      expect(slot.itemText, isNull);
+      expect(slot.itemUnavailable, isTrue);
+    });
+
     test('records unavailable and known-empty skills without a selection', () {
       for (final fixture in <String>[
         'test/fixtures/pob2_import_no_skills_fixture.xml',

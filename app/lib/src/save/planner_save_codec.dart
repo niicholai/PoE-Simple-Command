@@ -98,21 +98,25 @@ final class PlannerSaveCodec {
       'state.working',
     );
     SkillGroupId? selectedSkillGroupId;
-    final rawSelectedSkillGroupId = stateMap['selectedSkillGroupId'];
+    final rawSelectedSkillGroupId = _required(
+      stateMap,
+      'selectedSkillGroupId',
+      'state',
+    );
     if (rawSelectedSkillGroupId != null) {
-      selectedSkillGroupId = SkillGroupId(
+      final selected = SkillGroupId(
         _asNonEmptyString(
           rawSelectedSkillGroupId,
           'state.selectedSkillGroupId',
         ),
       );
-      if (workingRevision.snapshot.findSkillGroup(selectedSkillGroupId) ==
-          null) {
+      if (workingRevision.snapshot.findSkillGroup(selected) == null) {
         throw SaveFormatException(
-          'Selected skill group "${selectedSkillGroupId.value}" is not present '
+          'Selected skill group "${selected.value}" is not present '
           'in the saved working revision.',
         );
       }
+      selectedSkillGroupId = selected;
     }
 
     try {
